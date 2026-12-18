@@ -1,0 +1,2593 @@
+{
+  "network": {
+    "live": false,
+    "day": "2026-12-18",
+    "stations": {
+      "NDLS": {
+        "name": "New Delhi",
+        "lat": 28.64,
+        "lon": 77.22,
+        "walk": 18,
+        "conservative": 25
+      },
+      "ALJN": {
+        "name": "Aligarh",
+        "lat": 27.89,
+        "lon": 78.08,
+        "walk": 10,
+        "conservative": 17
+      },
+      "CNB": {
+        "name": "Kanpur Central",
+        "lat": 26.46,
+        "lon": 80.35,
+        "walk": 14,
+        "conservative": 21
+      },
+      "LKO": {
+        "name": "Lucknow",
+        "lat": 26.83,
+        "lon": 80.92,
+        "walk": 13,
+        "conservative": 20
+      },
+      "PRYJ": {
+        "name": "Prayagraj",
+        "lat": 25.45,
+        "lon": 81.83,
+        "walk": 14,
+        "conservative": 21
+      },
+      "BSB": {
+        "name": "Varanasi",
+        "lat": 25.33,
+        "lon": 82.99,
+        "walk": 16,
+        "conservative": 23
+      },
+      "AGC": {
+        "name": "Agra Cantt",
+        "lat": 27.16,
+        "lon": 77.99,
+        "walk": 12,
+        "conservative": 19
+      },
+      "JP": {
+        "name": "Jaipur",
+        "lat": 26.92,
+        "lon": 75.79,
+        "walk": 14,
+        "conservative": 21
+      }
+    },
+    "profiles": {
+      "Standard": 0,
+      "Heavy luggage": 5,
+      "Family with children": 7,
+      "Elderly traveller": 10,
+      "Mobility assistance": 15
+    },
+    "services": {
+      "10101": {
+        "name": "Ganga Express",
+        "stops": [
+          {
+            "code": "NDLS",
+            "minute": 360,
+            "platform": "3"
+          },
+          {
+            "code": "ALJN",
+            "minute": 455,
+            "platform": "2"
+          },
+          {
+            "code": "CNB",
+            "minute": 650,
+            "platform": "4"
+          }
+        ],
+        "days": [0, 1, 2, 3, 4, 5, 6]
+      },
+      "10202": {
+        "name": "Gomti Link",
+        "stops": [
+          {
+            "code": "CNB",
+            "minute": 690,
+            "platform": "7"
+          },
+          {
+            "code": "LKO",
+            "minute": 770,
+            "platform": "2"
+          }
+        ],
+        "days": [0, 1, 2, 3, 4, 5, 6]
+      },
+      "10204": {
+        "name": "Awadh Express",
+        "stops": [
+          {
+            "code": "CNB",
+            "minute": 745,
+            "platform": "5"
+          },
+          {
+            "code": "LKO",
+            "minute": 820,
+            "platform": "3"
+          }
+        ],
+        "days": [0, 1, 2, 3, 4, 5, 6]
+      },
+      "10206": {
+        "name": "Lucknow Intercity",
+        "stops": [
+          {
+            "code": "CNB",
+            "minute": 830,
+            "platform": null
+          },
+          {
+            "code": "LKO",
+            "minute": 910,
+            "platform": "5"
+          }
+        ],
+        "days": [0, 1, 2, 3, 4, 5, 6]
+      },
+      "10303": {
+        "name": "Sangam Mail",
+        "stops": [
+          {
+            "code": "NDLS",
+            "minute": 420,
+            "platform": "1"
+          },
+          {
+            "code": "ALJN",
+            "minute": 525,
+            "platform": "1"
+          },
+          {
+            "code": "CNB",
+            "minute": 740,
+            "platform": "4"
+          },
+          {
+            "code": "PRYJ",
+            "minute": 900,
+            "platform": "3"
+          },
+          {
+            "code": "BSB",
+            "minute": 1070,
+            "platform": "2"
+          }
+        ],
+        "days": [0, 1, 2, 3, 4, 5, 6]
+      },
+      "10404": {
+        "name": "Capital Express",
+        "stops": [
+          {
+            "code": "NDLS",
+            "minute": 510,
+            "platform": "2"
+          },
+          {
+            "code": "LKO",
+            "minute": 970,
+            "platform": "1"
+          },
+          {
+            "code": "BSB",
+            "minute": 1240,
+            "platform": "3"
+          }
+        ],
+        "days": [0, 1, 2, 3, 4, 5, 6]
+      },
+      "10505": {
+        "name": "Kashi Link",
+        "stops": [
+          {
+            "code": "LKO",
+            "minute": 860,
+            "platform": "1"
+          },
+          {
+            "code": "BSB",
+            "minute": 1130,
+            "platform": "1"
+          }
+        ],
+        "days": [0, 1, 2, 3, 4, 5, 6]
+      },
+      "10507": {
+        "name": "Eastern Link",
+        "stops": [
+          {
+            "code": "LKO",
+            "minute": 990,
+            "platform": "3"
+          },
+          {
+            "code": "BSB",
+            "minute": 1250,
+            "platform": "2"
+          }
+        ],
+        "days": [0, 1, 2, 3, 4, 5, 6]
+      },
+      "10606": {
+        "name": "Yamuna Express",
+        "stops": [
+          {
+            "code": "JP",
+            "minute": 80,
+            "platform": "3"
+          },
+          {
+            "code": "AGC",
+            "minute": 320,
+            "platform": "1"
+          },
+          {
+            "code": "CNB",
+            "minute": 620,
+            "platform": "4"
+          }
+        ],
+        "days": [0, 1, 2, 3, 4, 5, 6]
+      },
+      "10608": {
+        "name": "Pink City Link",
+        "stops": [
+          {
+            "code": "JP",
+            "minute": 100,
+            "platform": "1"
+          },
+          {
+            "code": "NDLS",
+            "minute": 340,
+            "platform": "3"
+          }
+        ],
+        "days": [0, 1, 2, 3, 4, 5, 6]
+      },
+      "10707": {
+        "name": "Night Mail",
+        "stops": [
+          {
+            "code": "NDLS",
+            "minute": 1290,
+            "platform": "2"
+          },
+          {
+            "code": "ALJN",
+            "minute": 1390,
+            "platform": "2"
+          },
+          {
+            "code": "CNB",
+            "minute": 1590,
+            "platform": "3"
+          }
+        ],
+        "days": [0, 1, 2, 3, 4, 5, 6]
+      },
+      "10709": {
+        "name": "Dawn Express",
+        "stops": [
+          {
+            "code": "CNB",
+            "minute": 195,
+            "platform": "2"
+          },
+          {
+            "code": "LKO",
+            "minute": 275,
+            "platform": "1"
+          }
+        ],
+        "days": [0, 1, 2, 3, 4]
+      },
+      "10808": {
+        "name": "Western Mail",
+        "stops": [
+          {
+            "code": "BSB",
+            "minute": 300,
+            "platform": "1"
+          },
+          {
+            "code": "PRYJ",
+            "minute": 450,
+            "platform": "1"
+          },
+          {
+            "code": "CNB",
+            "minute": 630,
+            "platform": "3"
+          },
+          {
+            "code": "AGC",
+            "minute": 890,
+            "platform": "3"
+          },
+          {
+            "code": "JP",
+            "minute": 1130,
+            "platform": "1"
+          }
+        ],
+        "days": [0, 1, 2, 3, 4, 5, 6]
+      },
+      "10909": {
+        "name": "Delhi Intercity",
+        "stops": [
+          {
+            "code": "BSB",
+            "minute": 340,
+            "platform": "3"
+          },
+          {
+            "code": "LKO",
+            "minute": 610,
+            "platform": "1"
+          },
+          {
+            "code": "CNB",
+            "minute": 700,
+            "platform": "2"
+          },
+          {
+            "code": "ALJN",
+            "minute": 890,
+            "platform": "1"
+          },
+          {
+            "code": "NDLS",
+            "minute": 990,
+            "platform": "3"
+          }
+        ],
+        "days": [0, 1, 2, 3, 4, 5, 6]
+      },
+      "10911": {
+        "name": "Delhi Link",
+        "stops": [
+          {
+            "code": "CNB",
+            "minute": 795,
+            "platform": "1"
+          },
+          {
+            "code": "NDLS",
+            "minute": 1090,
+            "platform": "5"
+          }
+        ],
+        "days": [0, 1, 2, 3, 4, 5, 6]
+      },
+      "10913": {
+        "name": "Aravali Mail",
+        "stops": [
+          {
+            "code": "NDLS",
+            "minute": 1020,
+            "platform": "5"
+          },
+          {
+            "code": "AGC",
+            "minute": 1170,
+            "platform": "2"
+          },
+          {
+            "code": "JP",
+            "minute": 1430,
+            "platform": "3"
+          }
+        ],
+        "days": [0, 1, 2, 3, 4, 5, 6]
+      },
+      "10915": {
+        "name": "Evening Link",
+        "stops": [
+          {
+            "code": "CNB",
+            "minute": 880,
+            "platform": "2"
+          },
+          {
+            "code": "PRYJ",
+            "minute": 1030,
+            "platform": "1"
+          },
+          {
+            "code": "BSB",
+            "minute": 1210,
+            "platform": "2"
+          }
+        ],
+        "days": [0, 1, 2, 3, 4, 5, 6]
+      }
+    },
+    "weather": {
+      "NDLS": [
+        {
+          "visibility": 800,
+          "temp": 8,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 775,
+          "temp": 8,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 750,
+          "temp": 8,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 725,
+          "temp": 8,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 700,
+          "temp": 8,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 675,
+          "temp": 8,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 650,
+          "temp": 8,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 675,
+          "temp": 8,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 700,
+          "temp": 8,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1385,
+          "temp": 9,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2070,
+          "temp": 10,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2755,
+          "temp": 11,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3440,
+          "temp": 12,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4125,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4810,
+          "temp": 14,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4175,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3540,
+          "temp": 12,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2905,
+          "temp": 11,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2270,
+          "temp": 10,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1635,
+          "temp": 9,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1000,
+          "temp": 8,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1025,
+          "temp": 8,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1050,
+          "temp": 8,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1075,
+          "temp": 8,
+          "condition": "Mist",
+          "source": "Sample"
+        }
+      ],
+      "ALJN": [
+        {
+          "visibility": 470,
+          "temp": 9,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 445,
+          "temp": 9,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 420,
+          "temp": 9,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 395,
+          "temp": 9,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 370,
+          "temp": 9,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 345,
+          "temp": 9,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 320,
+          "temp": 9,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 345,
+          "temp": 9,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 370,
+          "temp": 9,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1055,
+          "temp": 10,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1740,
+          "temp": 11,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2425,
+          "temp": 12,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3110,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3795,
+          "temp": 14,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4480,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3845,
+          "temp": 14,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3210,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2575,
+          "temp": 12,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1940,
+          "temp": 11,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1305,
+          "temp": 10,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 670,
+          "temp": 9,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 695,
+          "temp": 9,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 720,
+          "temp": 9,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 745,
+          "temp": 9,
+          "condition": "Mist",
+          "source": "Sample"
+        }
+      ],
+      "CNB": [
+        {
+          "visibility": 330,
+          "temp": 10,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 305,
+          "temp": 10,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 280,
+          "temp": 10,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 255,
+          "temp": 10,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 230,
+          "temp": 10,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 205,
+          "temp": 10,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 180,
+          "temp": 10,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 205,
+          "temp": 10,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 230,
+          "temp": 10,
+          "condition": "Dense fog",
+          "source": "Sample"
+        },
+        {
+          "visibility": 915,
+          "temp": 11,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1600,
+          "temp": 12,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2285,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2970,
+          "temp": 14,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3655,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4340,
+          "temp": 16,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3705,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3070,
+          "temp": 14,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2435,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1800,
+          "temp": 12,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1165,
+          "temp": 11,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 530,
+          "temp": 10,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 555,
+          "temp": 10,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 580,
+          "temp": 10,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 605,
+          "temp": 10,
+          "condition": "Mist",
+          "source": "Sample"
+        }
+      ],
+      "LKO": [
+        {
+          "visibility": 1000,
+          "temp": 11,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 975,
+          "temp": 11,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 950,
+          "temp": 11,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 925,
+          "temp": 11,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 900,
+          "temp": 11,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 875,
+          "temp": 11,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 850,
+          "temp": 11,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 875,
+          "temp": 11,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 900,
+          "temp": 11,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1585,
+          "temp": 12,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2270,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2955,
+          "temp": 14,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3640,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4325,
+          "temp": 16,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 5010,
+          "temp": 17,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4375,
+          "temp": 16,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3740,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3105,
+          "temp": 14,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2470,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1835,
+          "temp": 12,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1200,
+          "temp": 11,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1225,
+          "temp": 11,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1250,
+          "temp": 11,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1275,
+          "temp": 11,
+          "condition": "Mist",
+          "source": "Sample"
+        }
+      ],
+      "PRYJ": [
+        {
+          "visibility": 1350,
+          "temp": 12,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1325,
+          "temp": 12,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1300,
+          "temp": 12,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1275,
+          "temp": 12,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1250,
+          "temp": 12,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1225,
+          "temp": 12,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1200,
+          "temp": 12,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1225,
+          "temp": 12,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1250,
+          "temp": 12,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1935,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2620,
+          "temp": 14,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3305,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3990,
+          "temp": 16,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4675,
+          "temp": 17,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 5360,
+          "temp": 18,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4725,
+          "temp": 17,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4090,
+          "temp": 16,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3455,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2820,
+          "temp": 14,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2185,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1550,
+          "temp": 12,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1575,
+          "temp": 12,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1600,
+          "temp": 12,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1625,
+          "temp": 12,
+          "condition": "Fair",
+          "source": "Sample"
+        }
+      ],
+      "BSB": [
+        {
+          "visibility": 2550,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2525,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2500,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2475,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2450,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2425,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2400,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2425,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2450,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3135,
+          "temp": 14,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3820,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4505,
+          "temp": 16,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 5190,
+          "temp": 17,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 5875,
+          "temp": 18,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 6560,
+          "temp": 19,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 5925,
+          "temp": 18,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 5290,
+          "temp": 17,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4655,
+          "temp": 16,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4020,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3385,
+          "temp": 14,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2750,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2775,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2800,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2825,
+          "temp": 13,
+          "condition": "Fair",
+          "source": "Sample"
+        }
+      ],
+      "AGC": [
+        {
+          "visibility": 740,
+          "temp": 14,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 715,
+          "temp": 14,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 690,
+          "temp": 14,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 665,
+          "temp": 14,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 640,
+          "temp": 14,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 615,
+          "temp": 14,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 590,
+          "temp": 14,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 615,
+          "temp": 14,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 640,
+          "temp": 14,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1325,
+          "temp": 15,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2010,
+          "temp": 16,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2695,
+          "temp": 17,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3380,
+          "temp": 18,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4065,
+          "temp": 19,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4750,
+          "temp": 20,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4115,
+          "temp": 19,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3480,
+          "temp": 18,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2845,
+          "temp": 17,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 2210,
+          "temp": 16,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1575,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 940,
+          "temp": 14,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 965,
+          "temp": 14,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 990,
+          "temp": 14,
+          "condition": "Mist",
+          "source": "Sample"
+        },
+        {
+          "visibility": 1015,
+          "temp": 14,
+          "condition": "Mist",
+          "source": "Sample"
+        }
+      ],
+      "JP": [
+        {
+          "visibility": 3350,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3325,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3300,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3275,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3250,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3225,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3200,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3225,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3250,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3935,
+          "temp": 16,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4620,
+          "temp": 17,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 5305,
+          "temp": 18,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 5990,
+          "temp": 19,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 6675,
+          "temp": 20,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 7360,
+          "temp": 21,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 6725,
+          "temp": 20,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 6090,
+          "temp": 19,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 5455,
+          "temp": 18,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4820,
+          "temp": 17,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 4185,
+          "temp": 16,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3550,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3575,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3600,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        },
+        {
+          "visibility": 3625,
+          "temp": 15,
+          "condition": "Fair",
+          "source": "Sample"
+        }
+      ]
+    },
+    "weatherSource": "Sample",
+    "weatherUpdated": null,
+    "events": [
+      {
+        "title": "Low visibility near Kanpur",
+        "code": "CNB",
+        "severity": "High",
+        "category": "Weather",
+        "start": 29959170,
+        "end": 29959560
+      },
+      {
+        "title": "Footbridge maintenance",
+        "code": "PRYJ",
+        "severity": "Moderate",
+        "category": "Maintenance",
+        "start": 29959700,
+        "end": 29959870
+      },
+      {
+        "title": "Platform works complete",
+        "code": "JP",
+        "severity": "Low",
+        "category": "Maintenance",
+        "start": 29958870,
+        "end": 29958930
+      },
+      {
+        "title": "Morning mist",
+        "code": "ALJN",
+        "severity": "Moderate",
+        "category": "Weather",
+        "start": 29959110,
+        "end": 29959420
+      }
+    ],
+    "updated": 1797610184
+  },
+  "state": {
+    "name": null,
+    "preferences": {
+      "profile": "Standard",
+      "extra": 0,
+      "platform": "Reported",
+      "alerts": true
+    },
+    "journeys": [
+      {
+        "id": "d378d8ceff13b7d45c4e8ec4",
+        "key": "10101@2026-12-18:CNB|10202@2026-12-18:LKO",
+        "query": {
+          "profile": "Standard",
+          "extra": 0,
+          "platform": "Reported",
+          "origin": "NDLS",
+          "destination": "LKO",
+          "day": "2026-12-18",
+          "after": "00:00:00",
+          "trains": [],
+          "via": [],
+          "sort": "Balanced"
+        },
+        "scenario": {
+          "kind": "Platform change",
+          "first": 6,
+          "second": 0
+        },
+        "version": 3,
+        "updated": 1797610184,
+        "level": "Moderate",
+        "last": "Platform change",
+        "lag": 6,
+        "buffer": 14,
+        "alert_at": 1797610184,
+        "replay": {
+          "tape": "platform-change",
+          "mode": "Simulation",
+          "title": "Platform change at the interchange",
+          "steps": [
+            {
+              "kind": "Normal",
+              "first": 6,
+              "second": 0
+            },
+            {
+              "kind": "Platform change",
+              "first": 6,
+              "second": 0
+            },
+            {
+              "kind": "Platform change",
+              "first": 14,
+              "second": 0
+            },
+            {
+              "kind": "Recovered",
+              "first": 0,
+              "second": 0
+            }
+          ],
+          "step": 2,
+          "done": false
+        },
+        "due": 1797610214,
+        "history": [
+          {
+            "at": 1797610153,
+            "scenario": {
+              "kind": "Normal",
+              "first": 6,
+              "second": 0
+            }
+          },
+          {
+            "at": 1797610184,
+            "scenario": {
+              "kind": "Platform change",
+              "first": 6,
+              "second": 0
+            }
+          }
+        ],
+        "route": {
+          "legs": [
+            {
+              "number": "10101",
+              "name": "Ganga Express",
+              "day": "2026-12-18",
+              "id": "10101@2026-12-18",
+              "age": 2,
+              "status": "Running",
+              "reliability": "Fresh",
+              "stops": [
+                {
+                  "code": "NDLS",
+                  "scheduled": 29959230,
+                  "eta": 29959236,
+                  "delay": 6,
+                  "spread": 4,
+                  "platform": "3",
+                  "previous": null,
+                  "weather": {
+                    "visibility": 650,
+                    "temp": 8,
+                    "condition": "Mist",
+                    "source": "Sample"
+                  }
+                },
+                {
+                  "code": "ALJN",
+                  "scheduled": 29959325,
+                  "eta": 29959333,
+                  "delay": 8,
+                  "spread": 6,
+                  "platform": "2",
+                  "previous": null,
+                  "weather": {
+                    "visibility": 370,
+                    "temp": 9,
+                    "condition": "Dense fog",
+                    "source": "Sample"
+                  }
+                },
+                {
+                  "code": "CNB",
+                  "scheduled": 29959520,
+                  "eta": 29959526,
+                  "delay": 6,
+                  "spread": 8,
+                  "platform": "4",
+                  "previous": null,
+                  "weather": {
+                    "visibility": 2285,
+                    "temp": 13,
+                    "condition": "Fair",
+                    "source": "Sample"
+                  }
+                }
+              ],
+              "start": {
+                "code": "NDLS",
+                "scheduled": 29959230,
+                "eta": 29959236,
+                "delay": 6,
+                "spread": 4,
+                "platform": "3",
+                "previous": null,
+                "weather": {
+                  "visibility": 650,
+                  "temp": 8,
+                  "condition": "Mist",
+                  "source": "Sample"
+                }
+              },
+              "end": {
+                "code": "CNB",
+                "scheduled": 29959520,
+                "eta": 29959526,
+                "delay": 6,
+                "spread": 8,
+                "platform": "4",
+                "previous": null,
+                "weather": {
+                  "visibility": 2285,
+                  "temp": 13,
+                  "condition": "Fair",
+                  "source": "Sample"
+                }
+              }
+            },
+            {
+              "number": "10202",
+              "name": "Gomti Link",
+              "day": "2026-12-18",
+              "id": "10202@2026-12-18",
+              "age": 2,
+              "status": "Running",
+              "reliability": "Fresh",
+              "stops": [
+                {
+                  "code": "CNB",
+                  "scheduled": 29959560,
+                  "eta": 29959560,
+                  "delay": 0,
+                  "spread": 4,
+                  "platform": "10",
+                  "previous": "7",
+                  "weather": {
+                    "visibility": 2970,
+                    "temp": 14,
+                    "condition": "Fair",
+                    "source": "Sample"
+                  }
+                },
+                {
+                  "code": "LKO",
+                  "scheduled": 29959640,
+                  "eta": 29959640,
+                  "delay": 0,
+                  "spread": 6,
+                  "platform": "2",
+                  "previous": null,
+                  "weather": {
+                    "visibility": 4325,
+                    "temp": 16,
+                    "condition": "Fair",
+                    "source": "Sample"
+                  }
+                }
+              ],
+              "start": {
+                "code": "CNB",
+                "scheduled": 29959560,
+                "eta": 29959560,
+                "delay": 0,
+                "spread": 4,
+                "platform": "10",
+                "previous": "7",
+                "weather": {
+                  "visibility": 2970,
+                  "temp": 14,
+                  "condition": "Fair",
+                  "source": "Sample"
+                }
+              },
+              "end": {
+                "code": "LKO",
+                "scheduled": 29959640,
+                "eta": 29959640,
+                "delay": 0,
+                "spread": 6,
+                "platform": "2",
+                "previous": null,
+                "weather": {
+                  "visibility": 4325,
+                  "temp": 16,
+                  "condition": "Fair",
+                  "source": "Sample"
+                }
+              }
+            }
+          ],
+          "risks": [
+            {
+              "station": "CNB",
+              "changed": "7",
+              "transfer": 20,
+              "platform": "Different",
+              "wait": 34,
+              "buffer": 14,
+              "score": 28,
+              "level": "Moderate",
+              "action": "Check the platform and keep monitoring.",
+              "uncertainty": 14,
+              "feasible": true
+            }
+          ],
+          "weakest": 0,
+          "minutes": 410,
+          "visibility": 370,
+          "key": "10101@2026-12-18:CNB|10202@2026-12-18:LKO",
+          "alternatives": [
+            {
+              "legs": [
+                {
+                  "number": "10101",
+                  "name": "Ganga Express",
+                  "day": "2026-12-18",
+                  "id": "10101@2026-12-18",
+                  "age": 2,
+                  "status": "Running",
+                  "reliability": "Fresh",
+                  "stops": [
+                    {
+                      "code": "NDLS",
+                      "scheduled": 29959230,
+                      "eta": 29959236,
+                      "delay": 6,
+                      "spread": 4,
+                      "platform": "3",
+                      "previous": null,
+                      "weather": {
+                        "visibility": 650,
+                        "temp": 8,
+                        "condition": "Mist",
+                        "source": "Sample"
+                      }
+                    },
+                    {
+                      "code": "ALJN",
+                      "scheduled": 29959325,
+                      "eta": 29959333,
+                      "delay": 8,
+                      "spread": 6,
+                      "platform": "2",
+                      "previous": null,
+                      "weather": {
+                        "visibility": 370,
+                        "temp": 9,
+                        "condition": "Dense fog",
+                        "source": "Sample"
+                      }
+                    },
+                    {
+                      "code": "CNB",
+                      "scheduled": 29959520,
+                      "eta": 29959526,
+                      "delay": 6,
+                      "spread": 8,
+                      "platform": "4",
+                      "previous": null,
+                      "weather": {
+                        "visibility": 2285,
+                        "temp": 13,
+                        "condition": "Fair",
+                        "source": "Sample"
+                      }
+                    }
+                  ],
+                  "start": {
+                    "code": "NDLS",
+                    "scheduled": 29959230,
+                    "eta": 29959236,
+                    "delay": 6,
+                    "spread": 4,
+                    "platform": "3",
+                    "previous": null,
+                    "weather": {
+                      "visibility": 650,
+                      "temp": 8,
+                      "condition": "Mist",
+                      "source": "Sample"
+                    }
+                  },
+                  "end": {
+                    "code": "CNB",
+                    "scheduled": 29959520,
+                    "eta": 29959526,
+                    "delay": 6,
+                    "spread": 8,
+                    "platform": "4",
+                    "previous": null,
+                    "weather": {
+                      "visibility": 2285,
+                      "temp": 13,
+                      "condition": "Fair",
+                      "source": "Sample"
+                    }
+                  }
+                },
+                {
+                  "number": "10204",
+                  "name": "Awadh Express",
+                  "day": "2026-12-18",
+                  "id": "10204@2026-12-18",
+                  "age": 2,
+                  "status": "Running",
+                  "reliability": "Fresh",
+                  "stops": [
+                    {
+                      "code": "CNB",
+                      "scheduled": 29959615,
+                      "eta": 29959615,
+                      "delay": 0,
+                      "spread": 4,
+                      "platform": "5",
+                      "previous": null,
+                      "weather": {
+                        "visibility": 2970,
+                        "temp": 14,
+                        "condition": "Fair",
+                        "source": "Sample"
+                      }
+                    },
+                    {
+                      "code": "LKO",
+                      "scheduled": 29959690,
+                      "eta": 29959690,
+                      "delay": 0,
+                      "spread": 6,
+                      "platform": "3",
+                      "previous": null,
+                      "weather": {
+                        "visibility": 5010,
+                        "temp": 17,
+                        "condition": "Fair",
+                        "source": "Sample"
+                      }
+                    }
+                  ],
+                  "start": {
+                    "code": "CNB",
+                    "scheduled": 29959615,
+                    "eta": 29959615,
+                    "delay": 0,
+                    "spread": 4,
+                    "platform": "5",
+                    "previous": null,
+                    "weather": {
+                      "visibility": 2970,
+                      "temp": 14,
+                      "condition": "Fair",
+                      "source": "Sample"
+                    }
+                  },
+                  "end": {
+                    "code": "LKO",
+                    "scheduled": 29959690,
+                    "eta": 29959690,
+                    "delay": 0,
+                    "spread": 6,
+                    "platform": "3",
+                    "previous": null,
+                    "weather": {
+                      "visibility": 5010,
+                      "temp": 17,
+                      "condition": "Fair",
+                      "source": "Sample"
+                    }
+                  }
+                }
+              ],
+              "risks": [
+                {
+                  "station": "CNB",
+                  "changed": null,
+                  "transfer": 14,
+                  "platform": "Different",
+                  "wait": 89,
+                  "buffer": 75,
+                  "score": 0,
+                  "level": "Low",
+                  "action": "Keep monitoring for changes.",
+                  "uncertainty": 14,
+                  "feasible": true
+                }
+              ],
+              "weakest": 0,
+              "minutes": 460,
+              "visibility": 370,
+              "key": "10101@2026-12-18:CNB|10204@2026-12-18:LKO"
+            },
+            {
+              "legs": [
+                {
+                  "number": "10101",
+                  "name": "Ganga Express",
+                  "day": "2026-12-18",
+                  "id": "10101@2026-12-18",
+                  "age": 2,
+                  "status": "Running",
+                  "reliability": "Fresh",
+                  "stops": [
+                    {
+                      "code": "NDLS",
+                      "scheduled": 29959230,
+                      "eta": 29959236,
+                      "delay": 6,
+                      "spread": 4,
+                      "platform": "3",
+                      "previous": null,
+                      "weather": {
+                        "visibility": 650,
+                        "temp": 8,
+                        "condition": "Mist",
+                        "source": "Sample"
+                      }
+                    },
+                    {
+                      "code": "ALJN",
+                      "scheduled": 29959325,
+                      "eta": 29959333,
+                      "delay": 8,
+                      "spread": 6,
+                      "platform": "2",
+                      "previous": null,
+                      "weather": {
+                        "visibility": 370,
+                        "temp": 9,
+                        "condition": "Dense fog",
+                        "source": "Sample"
+                      }
+                    },
+                    {
+                      "code": "CNB",
+                      "scheduled": 29959520,
+                      "eta": 29959526,
+                      "delay": 6,
+                      "spread": 8,
+                      "platform": "4",
+                      "previous": null,
+                      "weather": {
+                        "visibility": 2285,
+                        "temp": 13,
+                        "condition": "Fair",
+                        "source": "Sample"
+                      }
+                    }
+                  ],
+                  "start": {
+                    "code": "NDLS",
+                    "scheduled": 29959230,
+                    "eta": 29959236,
+                    "delay": 6,
+                    "spread": 4,
+                    "platform": "3",
+                    "previous": null,
+                    "weather": {
+                      "visibility": 650,
+                      "temp": 8,
+                      "condition": "Mist",
+                      "source": "Sample"
+                    }
+                  },
+                  "end": {
+                    "code": "CNB",
+                    "scheduled": 29959520,
+                    "eta": 29959526,
+                    "delay": 6,
+                    "spread": 8,
+                    "platform": "4",
+                    "previous": null,
+                    "weather": {
+                      "visibility": 2285,
+                      "temp": 13,
+                      "condition": "Fair",
+                      "source": "Sample"
+                    }
+                  }
+                },
+                {
+                  "number": "10206",
+                  "name": "Lucknow Intercity",
+                  "day": "2026-12-18",
+                  "id": "10206@2026-12-18",
+                  "age": 2,
+                  "status": "Running",
+                  "reliability": "Fresh",
+                  "stops": [
+                    {
+                      "code": "CNB",
+                      "scheduled": 29959700,
+                      "eta": 29959700,
+                      "delay": 0,
+                      "spread": 4,
+                      "platform": null,
+                      "previous": null,
+                      "weather": {
+                        "visibility": 4340,
+                        "temp": 16,
+                        "condition": "Fair",
+                        "source": "Sample"
+                      }
+                    },
+                    {
+                      "code": "LKO",
+                      "scheduled": 29959780,
+                      "eta": 29959780,
+                      "delay": 0,
+                      "spread": 6,
+                      "platform": "5",
+                      "previous": null,
+                      "weather": {
+                        "visibility": 4375,
+                        "temp": 16,
+                        "condition": "Fair",
+                        "source": "Sample"
+                      }
+                    }
+                  ],
+                  "start": {
+                    "code": "CNB",
+                    "scheduled": 29959700,
+                    "eta": 29959700,
+                    "delay": 0,
+                    "spread": 4,
+                    "platform": null,
+                    "previous": null,
+                    "weather": {
+                      "visibility": 4340,
+                      "temp": 16,
+                      "condition": "Fair",
+                      "source": "Sample"
+                    }
+                  },
+                  "end": {
+                    "code": "LKO",
+                    "scheduled": 29959780,
+                    "eta": 29959780,
+                    "delay": 0,
+                    "spread": 6,
+                    "platform": "5",
+                    "previous": null,
+                    "weather": {
+                      "visibility": 4375,
+                      "temp": 16,
+                      "condition": "Fair",
+                      "source": "Sample"
+                    }
+                  }
+                }
+              ],
+              "risks": [
+                {
+                  "station": "CNB",
+                  "changed": null,
+                  "transfer": 21,
+                  "platform": "Unknown",
+                  "wait": 174,
+                  "buffer": 153,
+                  "score": 0,
+                  "level": "Low",
+                  "action": "Keep monitoring for changes.",
+                  "uncertainty": 19,
+                  "feasible": true
+                }
+              ],
+              "weakest": 0,
+              "minutes": 550,
+              "visibility": 370,
+              "key": "10101@2026-12-18:CNB|10206@2026-12-18:LKO"
+            },
+            {
+              "legs": [
+                {
+                  "number": "10101",
+                  "name": "Ganga Express",
+                  "day": "2026-12-18",
+                  "id": "10101@2026-12-18",
+                  "age": 2,
+                  "status": "Running",
+                  "reliability": "Fresh",
+                  "stops": [
+                    {
+                      "code": "NDLS",
+                      "scheduled": 29959230,
+                      "eta": 29959236,
+                      "delay": 6,
+                      "spread": 4,
+                      "platform": "3",
+                      "previous": null,
+                      "weather": {
+                        "visibility": 650,
+                        "temp": 8,
+                        "condition": "Mist",
+                        "source": "Sample"
+                      }
+                    },
+                    {
+                      "code": "ALJN",
+                      "scheduled": 29959325,
+                      "eta": 29959333,
+                      "delay": 8,
+                      "spread": 6,
+                      "platform": "2",
+                      "previous": null,
+                      "weather": {
+                        "visibility": 370,
+                        "temp": 9,
+                        "condition": "Dense fog",
+                        "source": "Sample"
+                      }
+                    },
+                    {
+                      "code": "CNB",
+                      "scheduled": 29959520,
+                      "eta": 29959526,
+                      "delay": 6,
+                      "spread": 8,
+                      "platform": "4",
+                      "previous": null,
+                      "weather": {
+                        "visibility": 2285,
+                        "temp": 13,
+                        "condition": "Fair",
+                        "source": "Sample"
+                      }
+                    }
+                  ],
+                  "start": {
+                    "code": "NDLS",
+                    "scheduled": 29959230,
+                    "eta": 29959236,
+                    "delay": 6,
+                    "spread": 4,
+                    "platform": "3",
+                    "previous": null,
+                    "weather": {
+                      "visibility": 650,
+                      "temp": 8,
+                      "condition": "Mist",
+                      "source": "Sample"
+                    }
+                  },
+                  "end": {
+                    "code": "CNB",
+                    "scheduled": 29959520,
+                    "eta": 29959526,
+                    "delay": 6,
+                    "spread": 8,
+                    "platform": "4",
+                    "previous": null,
+                    "weather": {
+                      "visibility": 2285,
+                      "temp": 13,
+                      "condition": "Fair",
+                      "source": "Sample"
+                    }
+                  }
+                },
+                {
+                  "number": "10303",
+                  "name": "Sangam Mail",
+                  "day": "2026-12-18",
+                  "id": "10303@2026-12-18",
+                  "age": 2,
+                  "status": "Running",
+                  "reliability": "Fresh",
+                  "stops": [
+                    {
+                      "code": "CNB",
+                      "scheduled": 29959610,
+                      "eta": 29959610,
+                      "delay": 0,
+                      "spread": 8,
+                      "platform": "4",
+                      "previous": null,
+                      "weather": {
+                        "visibility": 2970,
+                        "temp": 14,
+                        "condition": "Fair",
+                        "source": "Sample"
+                      }
+                    },
+                    {
+                      "code": "PRYJ",
+                      "scheduled": 29959770,
+                      "eta": 29959770,
+                      "delay": 0,
+                      "spread": 10,
+                      "platform": "3",
+                      "previous": null,
+                      "weather": {
+                        "visibility": 4725,
+                        "temp": 17,
+                        "condition": "Fair",
+                        "source": "Sample"
+                      }
+                    },
+                    {
+                      "code": "BSB",
+                      "scheduled": 29959940,
+                      "eta": 29959940,
+                      "delay": 0,
+                      "spread": 12,
+                      "platform": "2",
+                      "previous": null,
+                      "weather": {
+                        "visibility": 4020,
+                        "temp": 15,
+                        "condition": "Fair",
+                        "source": "Sample"
+                      }
+                    }
+                  ],
+                  "start": {
+                    "code": "CNB",
+                    "scheduled": 29959610,
+                    "eta": 29959610,
+                    "delay": 0,
+                    "spread": 8,
+                    "platform": "4",
+                    "previous": null,
+                    "weather": {
+                      "visibility": 2970,
+                      "temp": 14,
+                      "condition": "Fair",
+                      "source": "Sample"
+                    }
+                  },
+                  "end": {
+                    "code": "BSB",
+                    "scheduled": 29959940,
+                    "eta": 29959940,
+                    "delay": 0,
+                    "spread": 12,
+                    "platform": "2",
+                    "previous": null,
+                    "weather": {
+                      "visibility": 4020,
+                      "temp": 15,
+                      "condition": "Fair",
+                      "source": "Sample"
+                    }
+                  }
+                },
+                {
+                  "number": "10909",
+                  "name": "Delhi Intercity",
+                  "day": "2026-12-19",
+                  "id": "10909@2026-12-19",
+                  "age": 2,
+                  "status": "Running",
+                  "reliability": "Fresh",
+                  "stops": [
+                    {
+                      "code": "BSB",
+                      "scheduled": 29960650,
+                      "eta": 29960650,
+                      "delay": 0,
+                      "spread": 4,
+                      "platform": "3",
+                      "previous": null,
+                      "weather": {
+                        "visibility": 2400,
+                        "temp": 13,
+                        "condition": "Fair",
+                        "source": "Sample"
+                      }
+                    },
+                    {
+                      "code": "LKO",
+                      "scheduled": 29960920,
+                      "eta": 29960920,
+                      "delay": 0,
+                      "spread": 6,
+                      "platform": "1",
+                      "previous": null,
+                      "weather": {
+                        "visibility": 2270,
+                        "temp": 13,
+                        "condition": "Fair",
+                        "source": "Sample"
+                      }
+                    }
+                  ],
+                  "start": {
+                    "code": "BSB",
+                    "scheduled": 29960650,
+                    "eta": 29960650,
+                    "delay": 0,
+                    "spread": 4,
+                    "platform": "3",
+                    "previous": null,
+                    "weather": {
+                      "visibility": 2400,
+                      "temp": 13,
+                      "condition": "Fair",
+                      "source": "Sample"
+                    }
+                  },
+                  "end": {
+                    "code": "LKO",
+                    "scheduled": 29960920,
+                    "eta": 29960920,
+                    "delay": 0,
+                    "spread": 6,
+                    "platform": "1",
+                    "previous": null,
+                    "weather": {
+                      "visibility": 2270,
+                      "temp": 13,
+                      "condition": "Fair",
+                      "source": "Sample"
+                    }
+                  }
+                }
+              ],
+              "risks": [
+                {
+                  "station": "CNB",
+                  "changed": null,
+                  "transfer": 4,
+                  "platform": "Same",
+                  "wait": 84,
+                  "buffer": 80,
+                  "score": 0,
+                  "level": "Low",
+                  "action": "Keep monitoring for changes.",
+                  "uncertainty": 18,
+                  "feasible": true
+                },
+                {
+                  "station": "BSB",
+                  "changed": null,
+                  "transfer": 16,
+                  "platform": "Different",
+                  "wait": 710,
+                  "buffer": 694,
+                  "score": 0,
+                  "level": "Low",
+                  "action": "Keep monitoring for changes.",
+                  "uncertainty": 18,
+                  "feasible": true
+                }
+              ],
+              "weakest": 0,
+              "minutes": 1690,
+              "visibility": 370,
+              "key": "10101@2026-12-18:CNB|10303@2026-12-18:BSB|10909@2026-12-19:LKO"
+            }
+          ]
+        }
+      }
+    ],
+    "alerts": [
+      {
+        "id": "97561e37d65dd791ecaf0e2f",
+        "journey": "d378d8ceff13b7d45c4e8ec4",
+        "reason": "Platform change",
+        "level": "Moderate",
+        "at": 1797610184,
+        "read": false,
+        "message": "Check the platform and keep monitoring.",
+        "channel": "In-app",
+        "delivery": "Stored",
+        "mode": "Simulation"
+      },
+      {
+        "id": "66865702a1b7e00daf85b9ab",
+        "journey": "d378d8ceff13b7d45c4e8ec4",
+        "reason": "Monitoring started",
+        "level": "Low",
+        "at": 1797610153,
+        "read": false,
+        "message": "Keep monitoring for changes.",
+        "channel": "In-app",
+        "delivery": "Stored",
+        "mode": "Simulation"
+      }
+    ],
+    "expires": 1797696553,
+    "due": 1797610214
+  },
+  "replays": [
+    {
+      "id": "fog-morning",
+      "title": "Dense fog morning",
+      "mode": "Simulation",
+      "summary": "Fog delays the first train, reports go stale, then recover.",
+      "steps": 4
+    },
+    {
+      "id": "platform-change",
+      "title": "Platform change at the interchange",
+      "mode": "Simulation",
+      "summary": "The connecting train moves to a far platform while the first train runs late, so the walk eats the buffer.",
+      "steps": 4
+    },
+    {
+      "id": "cancelled-connection",
+      "title": "Connecting train cancelled",
+      "mode": "Simulation",
+      "summary": "Fog slows the first train, then the connection is cancelled and a backup train is suggested.",
+      "steps": 3
+    },
+    {
+      "id": "winter-replay",
+      "title": "Winter fog morning (reconstructed)",
+      "mode": "Replay",
+      "summary": "Recorded-style delay reports every few minutes: a slow build-up in fog, a reporting gap and a partial recovery.",
+      "steps": 6
+    }
+  ]
+}

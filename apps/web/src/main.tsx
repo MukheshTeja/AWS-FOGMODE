@@ -170,7 +170,13 @@ function App() {
                     <Radio />{" "}
                     {pathname.startsWith("/train") && net.data.live
                       ? "Live lookup and demo timetable · IST"
-                      : "Simulation · Sample train and weather data · IST"}
+                      : "Simulation and replay · Simulated trains · " +
+                        (net.data.weatherSource === "Open-Meteo"
+                          ? "Open-Meteo weather"
+                          : net.data.weatherSource === "Mixed"
+                            ? "Open-Meteo and sample weather"
+                            : "Sample weather") +
+                        " · IST"}
                   </div>
                 )}
                 <Routes>
@@ -206,7 +212,7 @@ function App() {
         </Reveal>
       </main>
       <footer className="wrap split">
-        <span>Fog Mode · Simulated journeys · All times IST</span>
+        <span>Fog Mode · Simulated and replayed journeys · All times IST</span>
         <a
           href="https://enquiry.indianrail.gov.in/ntes/"
           target="_blank"
@@ -217,7 +223,7 @@ function App() {
       </footer>
       {toast && (
         <div className="toast" role="status">
-          {/^(Preferences saved|Simulation updated|Monitoring switched|Update queued)$/.test(
+          {/^(Preferences saved|Simulation updated|Monitoring switched|Update queued|Replay started|Scenario started)$/.test(
             toast,
           ) && <DrawCheck />}
           {toast}

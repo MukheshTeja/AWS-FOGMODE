@@ -462,7 +462,12 @@ export function Home() {
           <Link className="brief" to="/weather">
             <Art kind="fog" />
             <div>
-              <small>Demo · Kanpur Central at 07:00</small>
+              <small>
+                {net.weather.CNB[7].source === "Open-Meteo"
+                  ? "Forecast"
+                  : "Sample"}{" "}
+                · Kanpur Central at 07:00
+              </small>
               <h3>
                 {net.weather.CNB[7].condition} · {net.weather.CNB[7].visibility}{" "}
                 m

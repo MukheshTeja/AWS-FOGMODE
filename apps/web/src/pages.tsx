@@ -7,10 +7,12 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Bell, Check, LogOut, UserRound } from "lucide-react";
+import { Bell, Check, Gavel, LogOut, UserRound } from "lucide-react";
 import {
   api,
   authenticate,
+  getHealth,
+  signOut,
   clock,
   stamp,
   useApp,
@@ -138,7 +140,14 @@ export function WeatherPage() {
         Weather radar
       </h1>
       <p>
-        Simulated hourly station samples for a winter day. No satellite imagery.
+        {net.weatherSource === "Open-Meteo"
+          ? "Open-Meteo hourly forecast for each demo station"
+          : net.weatherSource === "Mixed"
+            ? "Open-Meteo forecast where available, sample values elsewhere"
+            : "Sample hourly station values. The live forecast is unavailable"}
+        {net.weatherUpdated && " · fetched " + stamp(net.weatherUpdated)}. No
+        satellite imagery. Journey stops use the forecast at each estimated
+        arrival.
       </p>
       <div className="columns">
         <section className="panel">
@@ -187,7 +196,12 @@ export function WeatherPage() {
           <h2>
             {w.temp}°C · {w.condition}
           </h2>
-          <p>{w.visibility} m visibility</p>
+          <p>
+            {w.visibility} m visibility ·{" "}
+            <span className="badge">
+              {w.source === "Open-Meteo" ? "Open-Meteo forecast" : "Sample"}
+            </span>
+          </p>
           <div className="chart">
             {net.weather[selected].map((v, h) => (
               <button
@@ -197,7 +211,9 @@ export function WeatherPage() {
                 aria-label={h + ":00 · " + v.visibility + " m"}
                 onClick={() => set(h)}
               >
-                <span style={{ height: v.visibility / 80 + "%" }} />
+                <span
+                  style={{ height: Math.min(100, v.visibility / 100) + "%" }}
+                />
               </button>
             ))}
           </div>
@@ -363,7 +379,10 @@ export function Notifications() {
           </div>
           <p>{a.message}</p>
           <div className="split">
-            <Link to={"/journeys/" + a.journey}>View journey</Link>
+            <span>
+              <Link to={"/journeys/" + a.journey}>View journey</Link>
+              {a.mode && <small className="badge">{a.mode}</small>}
+            </span>
             {!a.read ? (
               <button onClick={() => ack(a.id)}>Mark read</button>
             ) : (
@@ -378,10 +397,39 @@ export function Notifications() {
 export function Account() {
   const register = useLocation().pathname === "/register";
   const { run, busy, state } = useApp();
+  const cognito = useQuery({ queryKey: ["health"], queryFn: getHealth }).data
+    ?.cognito;
   return (
     <div className="wrap page auth panel">
       <h1>{register ? "Create account" : "Sign in"}</h1>
-      <p>Use a demo username. Accounts and guest journeys are separate.</p>
+      <p>
+        {cognito
+          ? "Accounts are managed by Amazon Cognito. "
+          : "Local development accounts. "}
+        Use a demo username. Accounts and guest journeys are separate.
+      </p>
+      <section className="judge">
+        <h2>
+          <Gavel />
+          Judging Fog Mode?
+        </h2>
+        <p>
+          Open a private demo workspace with a monitored two-train journey. No
+          password, separate from other visitors, deleted after 24 hours.
+        </p>
+        <button
+          className="primary"
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              await authenticate("demo");
+              location.assign("/journeys");
+            })
+          }
+        >
+          Start judge demo
+        </button>
+      </section>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -441,7 +489,7 @@ export function Settings() {
             onClick={() =>
               run(async () => {
                 await api("session", undefined, "DELETE");
-                localStorage.removeItem("fog-session");
+                signOut();
                 location.assign("/");
               })
             }
