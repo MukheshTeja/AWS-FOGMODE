@@ -21,13 +21,18 @@ flowchart LR
   Risk --> Search[Find feasible suffixes]
   Search --> Policy[Decide alert]
   Policy -->|conditional write| DDB
-  Policy -->|single demo owner| SNS
+  Policy -->|ConnectionRiskChanged, NotificationRequested| Bus
+  Bus -->|NotificationRequested| Worker
+  Worker -->|single demo owner, once per alert| SNS
+  Scheduler -->|forecast band change| Weather[Open-Meteo]
+  Worker -->|WeatherForecastUpdated| Bus
+  Worker -->|TrainDay index| DDB
   Worker -. failures .-> SQS
   API --> CloudWatch
   Worker --> CloudWatch
 ```
 
-The worker handles both scheduled ticks and train events. Only ticks publish new events. A sparse Due index identifies up to 50 active workspaces per sweep. Manual updates are immediate locally, asynchronous through the bus on AWS. Each carries a journey version. DynamoDB stores serialized workspaces with conditional revisions, not an unbounded row per observation. The API recalculates detailed results on read. Seven-day log and queue retention and a 14-day lifecycle on parameter-only simulation archives bound storage. The model is entirely deterministic. See [SAM ScheduleV2](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-property-function-schedulev2.html).
+The browser signs in to Cognito directly and sends the access token; the API validates it with GetUser. Guests and the one-click judge demo use short local sessions. Scripted scenarios and replays send each step as a TrainStatusUpdated event, so they exercise the full pipeline; with RunSchedule enabled, steps advance once a minute. The worker handles both scheduled ticks and train events. Only ticks publish new events. A sparse Due index identifies up to 50 active workspaces per sweep. Manual updates are immediate locally, asynchronous through the bus on AWS. Each carries a journey version. DynamoDB stores serialized workspaces with conditional revisions, not an unbounded row per observation. The API recalculates detailed results on read. Seven-day log and queue retention and a 14-day lifecycle on parameter-only simulation archives bound storage. The model is entirely deterministic. See [SAM ScheduleV2](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-property-function-schedulev2.html).
 
 ## Preflight and deploy
 
