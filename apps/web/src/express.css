@@ -1187,6 +1187,13 @@ main {
   font-size: 0.78rem;
   color: var(--soft);
 }
+.cancelled-badge {
+  color: #dc2626;
+  border-color: #dc2626;
+  background: rgba(220, 38, 38, 0.1);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
 .replay p {
   margin: 0;
 }

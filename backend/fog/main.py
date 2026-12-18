@@ -572,6 +572,16 @@ def process(owner, jid, body):
         return False  # a duplicate or a step from a replay that was stopped
     previous = Scenario(**j["scenario"])
     old = j.get("level")
+
+    # Preserve the identity of a cancelled train run across scenario resets.
+    if body.scenario.kind == "Cancellation":
+        parts = j["key"].split("|")
+        if len(parts) > 1:
+            cancelled_run = parts[1].split(":")[0]
+            cancelled_runs = j.setdefault("cancelled_runs", [])
+            if cancelled_run not in cancelled_runs:
+                cancelled_runs.append(cancelled_run)
+
     j["scenario"] = body.scenario.model_dump()
     if body.scenario.kind in ("Missing updates", "Feed lost"):
         # Keep the last report as the baseline while uncertainty grows.
