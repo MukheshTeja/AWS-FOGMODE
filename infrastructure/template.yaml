@@ -48,6 +48,8 @@ Resources:
         - {AttributeName: id, AttributeType: S}
         - {AttributeName: bucket, AttributeType: S}
         - {AttributeName: due, AttributeType: N}
+        - {AttributeName: train, AttributeType: S}
+        - {AttributeName: day, AttributeType: S}
       KeySchema:
         - {AttributeName: id, KeyType: HASH}
       TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
@@ -57,6 +59,14 @@ Resources:
             - {AttributeName: bucket, KeyType: HASH}
             - {AttributeName: due, KeyType: RANGE}
           Projection: {ProjectionType: KEYS_ONLY}
+        # Journeys riding a train on a date, for weather and train events.
+        - IndexName: TrainDay
+          KeySchema:
+            - {AttributeName: train, KeyType: HASH}
+            - {AttributeName: day, KeyType: RANGE}
+          Projection:
+            ProjectionType: INCLUDE
+            NonKeyAttributes: [owner, jid]
   Pool:
     Type: AWS::Cognito::UserPool
     DeletionPolicy: Retain
@@ -138,7 +148,7 @@ Resources:
       Policies:
         - Statement:
             - Effect: Allow
-              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem]
               Resource: !GetAtt State.Arn
             - Effect: Allow
               Action: events:PutEvents
@@ -177,7 +187,11 @@ Resources:
             EventBusName: !Ref Bus
             Pattern:
               source: [fog.demo]
-              detail-type: [TrainStatusUpdated]
+              detail-type:
+                - TrainStatusUpdated
+                - ConnectionRiskChanged
+                - WeatherForecastUpdated
+                - NotificationRequested
             RetryPolicy: {MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 180}
             DeadLetterConfig:
               Arn: !GetAtt Failures.Arn
@@ -188,7 +202,9 @@ Resources:
               Resource: !GetAtt State.Arn
             - Effect: Allow
               Action: dynamodb:Query
-              Resource: !Sub '${State.Arn}/index/Due'
+              Resource:
+                - !Sub '${State.Arn}/index/Due'
+                - !Sub '${State.Arn}/index/TrainDay'
             - Effect: Allow
               Action: sns:Publish
               Resource: !Ref Notices
