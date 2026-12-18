@@ -2,16 +2,16 @@ import { useState } from "react";
 import {
   Link,
   useLocation,
+  useNavigate,
   useParams,
   useSearchParams,
 } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Bell, Check, LogOut, UserRound, Search } from "lucide-react";
+import { Bell, Check, LogOut, UserRound } from "lucide-react";
 import {
   api,
   authenticate,
   clock,
-  mins,
   stamp,
   useApp,
   useNetwork,
@@ -19,107 +19,38 @@ import {
 } from "./data";
 import { MapView, Timeline } from "./visual";
 import { Preferences } from "./planner";
-type Report = {
-  trainNumber: string;
-  trainName: string;
-  currentLocation: string | null;
-  currentDelayMin: number | null;
-  lastUpdated: string | null;
-  updatedAt: string | null;
-  stops: {
-    stationName: string;
-    arrives: string | null;
-    status: string | null;
-    delayMin: number | null;
-    day: number | null;
-  }[];
-};
-function Live() {
-  const { net } = useApp();
-  const [key, search] = useState("");
-  const report = useQuery({
-    queryKey: ["live", key],
-    enabled: !!key,
-    queryFn: () => api<Report>("live/" + key),
-    retry: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    staleTime: 120000,
-  });
-  const r = report.data;
+import { RailDesk } from "./rail";
+import { Glide, Action, Reveal, Art } from "./interactions";
+export function Tracker() {
+  const { net } = useApp(),
+    { id } = useParams(),
+    [url] = useSearchParams();
+  const live = net.live && !id && !url.has("demo");
+  const go = useNavigate();
   return (
-    <section className="panel">
-      <h2>Live train lookup</h2>
-      <p>
-        Third-party status from irctc.dev. This lookup is separate from the
-        demo. Reports may be delayed.
-      </p>
-      <form
-        className="fields"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          const k = f.get("number") + "?day=" + f.get("day");
-          if (k === key) report.refetch();
-          else search(k);
-        }}
-      >
-        <label>
-          Train number
-          <input
-            name="number"
-            placeholder="12557"
-            pattern="[0-9]{5}"
-            inputMode="numeric"
-            required
+    <div className="wrap page">
+      <div className="split">
+        <h1>Train tracker</h1>
+        {net.live && (
+          <Glide
+            label="Tracker source"
+            value={live ? 0 : 1}
+            onChange={(i) => go(i ? "/train?demo=" : "/train")}
+            items={["Railway lookup", "Demo timetable"]}
           />
-        </label>
-        <label>
-          Start date
-          <input type="date" name="day" defaultValue={net.day} required />
-        </label>
-        <button className="primary" disabled={report.isFetching}>
-          <Search />
-          Look up status
-        </button>
-      </form>
-      {report.isFetching ? (
-        <p>Checking provider…</p>
-      ) : report.error ? (
-        <p role="alert">{report.error.message}</p>
-      ) : (
-        r && (
-          <>
-            <h3>
-              {r.trainNumber} · {r.trainName}
-            </h3>
-            <p>
-              Reported location {r.currentLocation || "unknown"} · Delay{" "}
-              {mins(r.currentDelayMin)} · Last update{" "}
-              {r.lastUpdated || r.updatedAt || "unavailable"}
-            </p>
-            {r.stops.map((s, i) => (
-              <div className="split alt" key={i}>
-                <strong>{s.stationName}</strong>
-                <span>
-                  Day {s.day ?? "—"} · {s.arrives || "—"} ·{" "}
-                  {s.status || "Unknown"} · {mins(s.delayMin)}
-                </span>
-              </div>
-            ))}
-          </>
-        )
-      )}
-    </section>
+        )}
+      </div>
+      {live ? <RailDesk /> : <DemoTracker key={url.toString()} />}
+    </div>
   );
 }
-export function Tracker() {
+function DemoTracker() {
   const { net } = useApp(),
     { id } = useParams(),
     [url] = useSearchParams();
   const [number, set] = useState(id || "10101"),
     [date, day] = useState(url.get("day") || net.day),
-    [query, filter] = useState("");
+    [query, filter] = useState(url.get("demo") || "");
   const train = useQuery({
     queryKey: ["train", number, date],
     queryFn: () =>
@@ -132,9 +63,7 @@ export function Tracker() {
     retry: false,
   });
   return (
-    <div className="wrap page">
-      <h1>Train tracker</h1>
-      {net.live && <Live />}
+    <Reveal loading={train.isLoading}>
       <div className="columns">
         <div className="panel">
           <h2>Demo timetable</h2>
@@ -185,7 +114,7 @@ export function Tracker() {
           ) && <p>No matching demo trains</p>}
         </aside>
       </div>
-    </div>
+    </Reveal>
   );
 }
 export function WeatherPage() {
@@ -204,7 +133,10 @@ export function WeatherPage() {
     w = net.weather[selected][hour];
   return (
     <div className="wrap page">
-      <h1>Weather radar</h1>
+      <h1 className="artTitle">
+        <Art kind="fog" />
+        Weather radar
+      </h1>
       <p>
         Simulated hourly station samples for a winter day. No satellite imagery.
       </p>
@@ -302,7 +234,10 @@ export function Disruptions() {
   );
   return (
     <div className="wrap page">
-      <h1>Disruption center</h1>
+      <h1 className="artTitle">
+        <Art kind="alert" />
+        Disruption center
+      </h1>
       <div className="panel">
         <div className="fields">
           <label>
@@ -532,9 +467,14 @@ export function Settings() {
           />
           In-app journey alerts
         </label>
-        <button
-          className="primary"
-          disabled={busy}
+        <Action
+          pending={busy}
+          failed={
+            state.preferences.extra !== p.extra ||
+            state.preferences.profile !== p.profile ||
+            state.preferences.platform !== p.platform ||
+            state.preferences.alerts !== p.alerts
+          }
           onClick={() =>
             run(async () => {
               await api("preferences", p, "PATCH");
@@ -543,7 +483,7 @@ export function Settings() {
           }
         >
           Save preferences
-        </button>
+        </Action>
       </section>
     </div>
   );

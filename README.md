@@ -4,7 +4,7 @@
 
 A winter rail connection planner for Indian passengers. Compare the time between trains with the time your group needs to walk between platforms. Try a delay, see what changed and switch the monitored route if a later train looks better.
 
-![Fog Mode journey search](docs/home-1440.png)
+![Fog Mode train search with local provider enabled](docs/rail-search.png)
 
 ## Run locally
 
@@ -49,7 +49,18 @@ The React, TypeScript and Vite client uses React Router, TanStack Query, Motion,
 
 **All monitored journeys, platform numbers, disruption notices and weather are simulated.** Maps are coordinate-based schematics with individually selectable station markers. Confirm real travel through [NTES](https://enquiry.indianrail.gov.in/ntes/) and [IMD](https://mausam.imd.gov.in/). No ticket changes, fare checks, PNR handling or nationwide tracking.
 
-An optional, separate Train tracker lookup uses the [irctc.dev public train-status endpoint](https://irctc.dev/live-train-status-api/). This is a third-party provider. A single response was verified for 12557, including 19 stops. Provider accuracy, coverage, redistribution rights and plan limits remain unverified. To use it locally put IRCTC_API_KEY in an ignored root .env, set IRCTC_ENABLED=1 and restart the API. Omit the key or set IRCTC_ENABLED=0 to disable it. The local adapter caches for two minutes, caps upstream requests at 20 per process per hour and accepts dates within three days of today. Never expose the local server publicly. The adapter is disabled in Lambda. No provider response is committed.
+### Local railway lookup
+
+Set IRCTC_API_KEY in an ignored root .env and enable IRCTC_ENABLED=1 before starting the API. The key stays server-side. Without a key or with IRCTC_ENABLED=0, Home uses the simulation planner. With a key, Home and Train tracker provide these separate [irctc.dev](https://irctc.dev/docs) lookups.
+
+- **Find trains** searches stations by name or code, then retrieves direct scheduled services for the boarding date. Sort by departure or duration. The train start date accounts for the boarding station's day offset.
+- **Track train** searches by name or five-digit number. The header magnifier opens the same search. View service days, the scheduled stops, a selectable schematic from available coordinates, halt times, distance and day changes. The Running tab fetches a separate report for today or the last three start dates. Reports can have different stop counts. They are never joined by row number.
+- **Fares & seats** lets you select an ordered station pair and request a general quota fare breakdown. Select a future boarding date and class for the availability calendar. Check prices and seats before buying elsewhere. No ticket changes, PNRs or payments.
+- **Connection** checks two train numbers, both origin dates and a shared station code. The scheduled buffer is separate from the live one. The latter needs two recent reports with unique matching station names, consistent dates, service days, delay and clock times. Reports older than an hour, missing fields or mismatches produce Unknown. The estimator uses the account's walking preferences. Stations without a demo profile use an illustrative 18-minute cross-platform or 25-minute unknown-platform walk. This is a one-time assessment. Persistent monitoring and automatic alternatives still use simulation data.
+
+This third-party provider was tested with individual lookups, including 12557 and 12230. Coverage, accuracy and latency vary. A local process allows up to 10 outbound requests per minute and 60 per hour, subject to provider limits. Temporary memory caching lasts two minutes for running and seat data, five for searches and fares and ten for schedules. No train response is written to the project database. Review the [provider terms](https://irctc.dev/terms/) before any wider use. Keep this integration private to the subscriber's local app. It is disabled in Lambda. No provider payloads are committed.
+
+[Mobile train search](docs/rail-mobile.png) · [Demo planner](docs/home-1440.png)
 
 ## Verification
 
@@ -65,7 +76,7 @@ Playwright uses installed Chrome and isolated ports 5187 and 8197. In CI install
 
 ## Credits
 
-Original application and fixtures developed with OpenAI Codex. The winter train illustration was generated with OpenAI ImageGen. Fonts are Inter and Manrope via Fontsource (SIL OFL). Icons are from Lucide (ISC). See package-lock.json and uv.lock for dependencies. No external reference repository code or railway dataset was copied. The repository owner has not selected a project license.
+Original application and fixtures developed with OpenAI Codex. The winter train illustration and three travel icons were generated with OpenAI ImageGen. Fonts are Inter and Manrope via Fontsource (SIL OFL). Icons are from Lucide (ISC). See package-lock.json and uv.lock for dependencies. No external reference repository code or railway dataset was copied. The repository owner has not selected a project license.
 
 ## AWS and submission
 

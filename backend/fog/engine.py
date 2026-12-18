@@ -226,7 +226,7 @@ def risk(a, b, p):
             if x["platform"] == y["platform"]
             else "Different"
         )
-    station = stations[x["code"]]
+    station = stations.get(x["code"], {"walk": 18, "conservative": 25})
     walk = (
         {"Same": 4, "Different": station["walk"], "Unknown": station["conservative"]}[
             platform

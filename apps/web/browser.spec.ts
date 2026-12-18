@@ -77,3 +77,129 @@ test("responsive screens and keyboard", async ({ page }) => {
   await page.screenshot({ path: "test-results/weather.png", fullPage: true });
   expect(failures).toEqual([]);
 });
+
+test("lookup, animation states and overnight service", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const failures: string[] = [];
+  page.on("pageerror", (e) => failures.push(e.message));
+  await page.route("**/api/network", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), live: true },
+    });
+  });
+  const stations = [
+    {
+      code: "AAA",
+      name: "North station",
+      departure: "22:10",
+      dayOffset: 0,
+      distanceKm: 0,
+      lat: 27,
+      lng: 77,
+    },
+    {
+      code: "BBB",
+      name: "South station",
+      arrival: "06:10",
+      dayOffset: 1,
+      distanceKm: 400,
+      lat: 25,
+      lng: 78,
+    },
+  ];
+  await page.route("**/api/rail/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    await new Promise((r) => setTimeout(r, 430));
+    const service = {
+      trainNo: "55555",
+      trainName: "Demo Limited",
+      trainType: "Express",
+      runningDays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    };
+    const json = p.endsWith("schedule")
+      ? {
+          ...service,
+          stations,
+          originCode: "AAA",
+          destinationCode: "BBB",
+          totalDistance: 400,
+        }
+      : p.endsWith("fares")
+        ? {
+            fares: [
+              {
+                coach: "3A",
+                className: "Test class",
+                totalFare: 500,
+                breakup: { baseFare: 500 },
+              },
+            ],
+          }
+        : p.endsWith("seats")
+          ? {
+              availability: [
+                {
+                  date: "2030-12-13",
+                  status: "Available 4",
+                  type: "AVAILABLE",
+                },
+              ],
+            }
+          : p.endsWith("between")
+            ? [
+                {
+                  ...service,
+                  fromStation: "AAA",
+                  toStation: "BBB",
+                  departure: "22:10",
+                  arrival: "06:10",
+                  durationMin: 480,
+                  fromStationDayOffset: 0,
+                  toStationDayOffset: 1,
+                },
+              ]
+            : [];
+    await route.fulfill({ json });
+  });
+  const btn = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.goto("/");
+  await btn("Track train").click();
+  await expect(page.locator(".glider")).toHaveAttribute(
+    "data-direction",
+    "right",
+  );
+  await btn("Find trains").click();
+  await page.locator(".railForm .primary").click();
+  await expect(page.locator(".progressBtn[data-step=wait]")).toBeVisible();
+  await expect(page.locator(".ghost")).toBeVisible();
+  await expect(page.getByText("Next day")).toBeVisible();
+  await expect(page.locator(".progressBtn .draw")).toBeVisible();
+  await page.getByText("View train").click();
+  await expect(page.getByText("Scheduled route")).toBeVisible();
+  await btn("Fares & seats").click();
+  await btn("Check fares").click();
+  await btn("Check 3A seats").click();
+  await expect(page.getByText("Available 4")).toBeVisible();
+  await btn("Toggle theme").click();
+  await expect(page.locator("html")).toHaveClass(/day/);
+  expect(
+    await page.evaluate(() =>
+      document.documentElement.style.getPropertyValue("--wipe-r"),
+    ),
+  ).toMatch(/px/);
+  await btn("Search trains").first().click();
+  await expect(page.getByLabel("Quick train search")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Quick train search")).toHaveCount(0);
+  for (const width of [360, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 860 });
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      )
+      .toBeLessThan(2);
+  }
+  expect(failures).toEqual([]);
+});

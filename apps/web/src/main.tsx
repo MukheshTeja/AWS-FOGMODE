@@ -1,6 +1,6 @@
-// Keep navigation continuous. Only the changed risk value moves inside a journey.
+// Keep the navigation and global alerts mounted across route changes.
 import { createRoot } from "react-dom/client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useLayoutEffect } from "react";
 import {
   BrowserRouter,
   Link,
@@ -30,6 +30,8 @@ import {
 import "@fontsource-variable/manrope/index.css";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
+import "./express.css";
+import { QuickSearch, DrawCheck, Reveal, wipeTheme } from "./interactions";
 const client = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } },
 });
@@ -54,7 +56,7 @@ function App() {
     [open, toggle] = useState(false),
     [busy, setBusy] = useState(false),
     [toast, notify] = useState("");
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.classList.toggle("day", light);
     localStorage.theme = light ? "day" : "night";
   }, [light]);
@@ -70,6 +72,7 @@ function App() {
   }, [toast]);
   async function run(fn: () => Promise<void>) {
     if (busy) return;
+    notify("");
     setBusy(true);
     try {
       await fn();
@@ -113,7 +116,13 @@ function App() {
             ))}
           </nav>
           <div className="tools">
-            <button aria-label="Toggle theme" onClick={() => setLight(!light)}>
+            <QuickSearch live={!!net.data?.live} />
+            <button
+              aria-label="Toggle theme"
+              onClick={(e) =>
+                wipeTheme(e.currentTarget, () => setLight(!light))
+              }
+            >
               {light ? <Moon /> : <Sun />}
             </button>
             <Link aria-label="Notifications" to="/notifications">
@@ -138,56 +147,63 @@ function App() {
           </div>
         </div>
       </header>
-      <main id="main" key={pathname}>
-        {error && (
-          <div role="alert" className="wrap panel">
-            {error.message}{" "}
-            <button className="secondary" onClick={() => location.reload()}>
-              Retry
-            </button>
-          </div>
-        )}
-        {net.data && state.data ? (
-          <Context.Provider
-            value={{ net: net.data, state: state.data, run, busy, notify }}
-          >
-            {pathname !== "/" && (
-              <div className="wrap mode">
-                <Radio />{" "}
-                {pathname.startsWith("/train") && net.data.live
-                  ? "Live lookup and demo timetable · IST"
-                  : "Simulation · Sample train and weather data · IST"}
+      <main id="main">
+        <Reveal
+          loading={(!net.data && !error) || (!state.data && !error)}
+          lines={6}
+        >
+          <div className="screen" key={pathname}>
+            {error && (
+              <div role="alert" className="wrap panel">
+                {error.message}{" "}
+                <button className="secondary" onClick={() => location.reload()}>
+                  Retry
+                </button>
               </div>
             )}
-            <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/plan" element={<Planner />} />
-              <Route path="/journeys" element={<Journeys />} />
-              <Route path="/journeys/:id" element={<Command />} />
-              <Route path="/train/:id?" element={<Tracker />} />
-              <Route path="/weather" element={<WeatherPage />} />
-              <Route path="/disruptions" element={<Disruptions />} />
-              <Route path="/notifications" element={<Notifications />} />
-              <Route path="/settings" element={<Settings />} />
-              <Route path="/login" element={<Account />} />
-              <Route path="/register" element={<Account />} />
-              <Route
-                path="*"
-                element={
-                  <Link className="wrap" to="/">
-                    Return home
-                  </Link>
-                }
-              />
-            </Routes>
-          </Context.Provider>
-        ) : (
-          !error && (
-            <div className="wrap skeleton" role="status">
-              Loading timetable…
-            </div>
-          )
-        )}
+            {net.data && state.data ? (
+              <Context.Provider
+                value={{ net: net.data, state: state.data, run, busy, notify }}
+              >
+                {pathname !== "/" && (
+                  <div className="wrap mode">
+                    <Radio />{" "}
+                    {pathname.startsWith("/train") && net.data.live
+                      ? "Live lookup and demo timetable · IST"
+                      : "Simulation · Sample train and weather data · IST"}
+                  </div>
+                )}
+                <Routes>
+                  <Route path="/" element={<Home />} />
+                  <Route path="/plan" element={<Planner />} />
+                  <Route path="/journeys" element={<Journeys />} />
+                  <Route path="/journeys/:id" element={<Command />} />
+                  <Route path="/train/:id?" element={<Tracker />} />
+                  <Route path="/weather" element={<WeatherPage />} />
+                  <Route path="/disruptions" element={<Disruptions />} />
+                  <Route path="/notifications" element={<Notifications />} />
+                  <Route path="/settings" element={<Settings />} />
+                  <Route path="/login" element={<Account />} />
+                  <Route path="/register" element={<Account />} />
+                  <Route
+                    path="*"
+                    element={
+                      <Link className="wrap" to="/">
+                        Return home
+                      </Link>
+                    }
+                  />
+                </Routes>
+              </Context.Provider>
+            ) : (
+              !error && (
+                <div className="wrap skeleton" role="status">
+                  Loading timetable…
+                </div>
+              )
+            )}
+          </div>
+        </Reveal>
       </main>
       <footer className="wrap split">
         <span>Fog Mode · Simulated journeys · All times IST</span>
@@ -201,6 +217,9 @@ function App() {
       </footer>
       {toast && (
         <div className="toast" role="status">
+          {/^(Preferences saved|Simulation updated|Monitoring switched|Update queued)$/.test(
+            toast,
+          ) && <DrawCheck />}
           {toast}
           <button aria-label="Dismiss" onClick={() => notify("")}>
             <X />

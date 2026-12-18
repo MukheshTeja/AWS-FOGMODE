@@ -8,6 +8,8 @@ import {
   MapPin,
   Search,
   TrainFront,
+  Waypoints,
+  Radio,
   Ticket,
   ArrowRight,
   Play,
@@ -32,6 +34,8 @@ import {
   type Pref,
   type Journey,
 } from "./data";
+import { RailSearch } from "./rail";
+import { Action, Art, Glide, Reveal } from "./interactions";
 import { MapView } from "./visual";
 function Station({
   label,
@@ -166,23 +170,32 @@ function Finder({
         navigate("/plan?" + params(q));
       }}
     >
-      <div className="tabs">
-        <button
-          type="button"
-          aria-pressed={!booked}
-          onClick={() => set({ trains: [], via: [] })}
-        >
-          <RouteIcon />
-          Plan a journey
-        </button>
-        <button
-          type="button"
-          aria-pressed={booked}
-          onClick={() => set({ trains: ["10101", "10202"], via: ["CNB"] })}
-        >
-          <Ticket />
-          Monitor a booking
-        </button>
+      <div className="finderHead">
+        <Glide
+          label="Journey type"
+          value={booked ? 1 : 0}
+          onChange={(i) =>
+            set(
+              i
+                ? { trains: ["10101", "10202"], via: ["CNB"] }
+                : { trains: [], via: [] },
+            )
+          }
+          items={[
+            <>
+              <RouteIcon />
+              Plan a journey
+            </>,
+            <>
+              <Ticket />
+              Monitor a booking
+            </>,
+          ]}
+        />
+        <span className="feed">
+          <Waypoints />
+          Demo timetable
+        </span>
       </div>
       <div className="searchbar">
         <Station
@@ -363,7 +376,7 @@ export function Home() {
           <h1>
             Stay ahead of
             <br />
-            railway delays.
+            <span>railway delays.</span>
           </h1>
           <p>
             Predict delays, check connection risks and find your next train
@@ -372,7 +385,28 @@ export function Home() {
         </div>
       </section>
       <div className="wrap home">
-        <Finder initial={{ ...q, ...pref(state.preferences) }} home />
+        {net.live ? (
+          <RailSearch home />
+        ) : (
+          <Finder initial={{ ...q, ...pref(state.preferences) }} home />
+        )}
+        <div className="shortcut">
+          <Link to={net.live ? "/plan" : "/train"}>
+            <TrainFront />
+            {net.live ? "Plan a demo journey" : "Explore demo trains"}
+            <ArrowRight />
+          </Link>
+          <Link to="/plan?trains=10101%2C10202&via=CNB">
+            <Ticket />
+            Monitor a demo booking
+          </Link>
+          <Link to="/journeys">
+            <Radio />
+            {state.journeys.length
+              ? state.journeys.length + " monitored"
+              : "My journeys"}
+          </Link>
+        </div>
         <section className="demo">
           <div className="split">
             <h2>Try a demo journey</h2>
@@ -382,9 +416,7 @@ export function Home() {
           </div>
           {trip ? (
             <div className="ticket panel">
-              <div className="trainicon">
-                <TrainFront />
-              </div>
+              <Art kind="train" />
               <div className="mini">
                 <strong>New Delhi</strong>
                 <small>NDLS · {clock(trip.legs[0].start.scheduled)}</small>
@@ -407,14 +439,14 @@ export function Home() {
                   <small>Connection margin</small>
                 </div>
               </div>
-              <button
+              <Action
                 className="secondary"
-                disabled={busy}
+                pending={busy}
                 onClick={() => save(q, trip.key)}
               >
                 <Play />
                 Start demo
-              </button>
+              </Action>
             </div>
           ) : demo.isError ? (
             <button onClick={() => demo.refetch()}>Retry demo</button>
@@ -426,6 +458,26 @@ export function Home() {
             and compare later trains.
           </p>
         </section>
+        <div className="stationBriefs">
+          <Link className="brief" to="/weather">
+            <Art kind="fog" />
+            <div>
+              <small>Demo · Kanpur Central at 07:00</small>
+              <h3>
+                {net.weather.CNB[7].condition} · {net.weather.CNB[7].visibility}{" "}
+                m
+              </h3>
+              Check visibility <ArrowRight />
+            </div>
+          </Link>
+          <Link className="brief" to="/disruptions">
+            <Art kind="alert" />
+            <div>
+              <small>Demo · Station notices</small>
+              <h3>{net.events[0].title}</h3>View disruptions <ArrowRight />
+            </div>
+          </Link>
+        </div>
       </div>
     </>
   );
@@ -484,67 +536,69 @@ export function Planner() {
           }[q.sort]
         }
       </p>
-      {result.isPending ? (
-        <div className="skeleton" role="status">
-          Checking schedules…
-        </div>
-      ) : result.error ? (
-        <p role="alert">{result.error.message}</p>
-      ) : !result.data.length ? (
-        <p>
-          No matching sample service. Check dates, train order and walking time.{" "}
-          <Link to="/plan">Reset search</Link>
-        </p>
-      ) : (
-        result.data.map((r, i) => (
-          <article key={r.key} className="panel">
-            <div className="split">
-              <h3>
-                {stamp(r.legs[0].start.scheduled * 60)} <ArrowRight />{" "}
-                {stamp(r.legs.at(-1)!.end.eta! * 60)}
-              </h3>
-              <strong>
-                {duration(r.minutes)} ·{" "}
-                {r.risks.length ? r.risks.length + " transfer(s)" : "Direct"}
-              </strong>
-            </div>
-            {r.legs.map((l, k) => (
-              <div key={l.id}>
-                <Link to={"/train/" + l.number + "?day=" + l.day}>
-                  {l.number} · {l.name}
-                </Link>
-                　{l.start.code} → {l.end.code}
-                {r.risks[k] && (
-                  <p>
-                    {r.risks[k].station} · {r.risks[k].wait} min stop ·{" "}
-                    {r.risks[k].transfer} min walk · {mins(r.risks[k].buffer)}{" "}
-                    buffer · {r.risks[k].level} risk
-                  </p>
-                )}
+      <Reveal loading={result.isPending}>
+        {result.isPending ? (
+          <div className="skeleton" role="status">
+            Checking schedules…
+          </div>
+        ) : result.error ? (
+          <p role="alert">{result.error.message}</p>
+        ) : !result.data.length ? (
+          <p>
+            No matching sample service. Check dates, train order and walking
+            time. <Link to="/plan">Reset search</Link>
+          </p>
+        ) : (
+          result.data.map((r, i) => (
+            <article key={r.key} className="panel">
+              <div className="split">
+                <h3>
+                  {stamp(r.legs[0].start.scheduled * 60)} <ArrowRight />{" "}
+                  {stamp(r.legs.at(-1)!.end.eta! * 60)}
+                </h3>
+                <strong>
+                  {duration(r.minutes)} ·{" "}
+                  {r.risks.length ? r.risks.length + " transfer(s)" : "Direct"}
+                </strong>
               </div>
-            ))}
-            <p>
-              Scheduled arrival {clock(r.legs.at(-1)!.end.scheduled)} · Minimum
-              visibility {r.visibility} m · Fresh simulation
-            </p>
-            <div className="split">
-              <details>
-                <summary>Route preview</summary>
-                <MapView
-                  codes={r.legs.flatMap((l) => l.stops.map((s) => s.code))}
-                />
-              </details>
-              <button
-                disabled={busy}
-                className={i ? "secondary" : "primary"}
-                onClick={() => save(q, r.key)}
-              >
-                Monitor journey <ArrowRight />
-              </button>
-            </div>
-          </article>
-        ))
-      )}
+              {r.legs.map((l, k) => (
+                <div key={l.id}>
+                  <Link to={"/train/" + l.number + "?day=" + l.day}>
+                    {l.number} · {l.name}
+                  </Link>
+                  　{l.start.code} → {l.end.code}
+                  {r.risks[k] && (
+                    <p>
+                      {r.risks[k].station} · {r.risks[k].wait} min stop ·{" "}
+                      {r.risks[k].transfer} min walk · {mins(r.risks[k].buffer)}{" "}
+                      buffer · {r.risks[k].level} risk
+                    </p>
+                  )}
+                </div>
+              ))}
+              <p>
+                Scheduled arrival {clock(r.legs.at(-1)!.end.scheduled)} ·
+                Minimum visibility {r.visibility} m · Fresh simulation
+              </p>
+              <div className="split">
+                <details>
+                  <summary>Route preview</summary>
+                  <MapView
+                    codes={r.legs.flatMap((l) => l.stops.map((s) => s.code))}
+                  />
+                </details>
+                <button
+                  disabled={busy}
+                  className={i ? "secondary" : "primary"}
+                  onClick={() => save(q, r.key)}
+                >
+                  Monitor journey <ArrowRight />
+                </button>
+              </div>
+            </article>
+          ))
+        )}
+      </Reveal>
     </div>
   );
 }

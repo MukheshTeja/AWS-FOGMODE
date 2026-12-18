@@ -73,6 +73,7 @@ async def lifespan(app):
 
 
 app = FastAPI(title="Fog Mode", lifespan=lifespan)
+app.include_router(provider.router, dependencies=[Depends(session)])
 handler = Mangum(app, lifespan="off")
 app.add_middleware(
     CORSMiddleware,
