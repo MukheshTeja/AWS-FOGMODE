@@ -3,7 +3,8 @@
 import os
 import re
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
 from threading import Lock
 from typing import Annotated
@@ -205,6 +206,11 @@ def fetch(resource, params, schema, ttl, *, root=False):
             )
             if response.status_code == 429:
                 raise HTTPException(429, "Provider limit reached. Try again later.")
+            if response.status_code == 402:
+                raise HTTPException(
+                    503,
+                    "Railway lookup provider is out of credits. Try again later.",
+                )
             if response.status_code in (401, 403):
                 raise HTTPException(
                     503, "Provider access denied. Check the local key and plan."
@@ -428,4 +434,150 @@ def connection(q: Transfer):
         "outbound": b,
         "scheduledBuffer": gap - result["transfer"],
         "risk": result,
+    }
+
+
+# --- Fog outlook: Open-Meteo forecast at each stop's scheduled time (no key) ---
+# Bands follow IMD fog categories by visibility.
+weather_cache = {}
+
+
+def fog_level(visibility):
+    if visibility is None:
+        return "unknown"
+    if visibility < 50:
+        return "very_dense"
+    if visibility < 200:
+        return "dense"
+    if visibility < 500:
+        return "moderate"
+    if visibility < 1000:
+        return "shallow"
+    return "clear"
+
+
+def km_between(a, b):
+    p1, p2 = radians(a.lat), radians(b.lat)
+    h = (
+        sin((p2 - p1) / 2) ** 2
+        + cos(p1) * cos(p2) * sin(radians(b.lng - a.lng) / 2) ** 2
+    )
+    return 12742 * asin(sqrt(h))
+
+
+def plausible(stops):
+    """Drop stops whose coordinates contradict the timetable distance (bad provider data)."""
+    kept = []
+    for s in stops:
+        if kept and kept[-1].distanceKm is not None and s.distanceKm is not None:
+            along = abs(s.distanceKm - kept[-1].distanceKm)
+            if km_between(kept[-1], s) > along * 1.3 + 25:
+                continue
+        kept.append(s)
+    return kept
+
+
+def forecast(points):
+    """Hourly visibility for (lat, lng) points, cached for 30 minutes."""
+    key = tuple(points)
+    now = time.monotonic()
+    with lock:
+        hit = weather_cache.get(key)
+        if hit and hit[0] > now:
+            return hit[1]
+    try:
+        response = httpx.get(
+            "https://api.open-meteo.com/v1/forecast",
+            params={
+                "latitude": ",".join(f"{p[0]:.3f}" for p in points),
+                "longitude": ",".join(f"{p[1]:.3f}" for p in points),
+                "hourly": "visibility,weather_code",
+                "timezone": "Asia/Kolkata",
+                "forecast_days": 7,
+            },
+            timeout=11,
+            follow_redirects=False,
+        )
+        response.raise_for_status()
+        body = response.json()
+        rows = body if isinstance(body, list) else [body]
+        if len(rows) != len(points):
+            raise ValueError()
+        data = [r["hourly"] for r in rows]
+    except (ValueError, KeyError, TypeError, httpx.HTTPError):
+        raise HTTPException(
+            502, "Weather forecast unavailable. Try again later."
+        ) from None
+    with lock:
+        if len(weather_cache) >= 20:
+            weather_cache.pop(next(iter(weather_cache)))
+        weather_cache[key] = (now + 1800, data)
+    return data
+
+
+@router.get("/{number}/fog")
+def fog(number: Number, day: date):
+    today = datetime.now(IST).date()
+    if not 0 <= (day - today).days <= 5:
+        raise HTTPException(
+            422, "Fog outlook covers start dates from today to 5 days ahead."
+        )
+    train = schedule(number)
+    if train.runningDays and day.strftime("%a") not in train.runningDays:
+        raise HTTPException(422, f"{number} is not scheduled to start on this weekday.")
+    stops = [
+        s
+        for s in train.stations
+        if s.lat is not None
+        and s.lng is not None
+        and abs(s.lat) <= 90
+        and abs(s.lng) <= 180
+        and (s.lat or s.lng)
+        and (s.arrival or s.departure)
+    ]
+    stops = plausible(stops)
+    if len(stops) > 40:  # keep the request small; always retain the first and last stop
+        step = (len(stops) - 1) / 39
+        stops = [stops[round(i * step)] for i in range(40)]
+    if not stops:
+        raise HTTPException(404, "No geolocated stops for this train.")
+    hourly = forecast([(s.lat, s.lng) for s in stops])
+    out = []
+    for s, h in zip(stops, hourly):
+        text = s.arrival or s.departure
+        if not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", text or ""):
+            continue
+        hh, mm = map(int, text.split(":"))
+        offset = (
+            s.arrivalDayOffset
+            if s.arrival and s.arrivalDayOffset is not None
+            else s.dayOffset
+        )
+        when = datetime.combine(day, datetime.min.time()) + timedelta(
+            days=offset, hours=hh + (mm >= 30)
+        )
+        stamp = when.strftime("%Y-%m-%dT%H:00")
+        try:
+            i = h["time"].index(stamp)
+            vis, code = h["visibility"][i], h["weather_code"][i]
+        except (ValueError, KeyError, IndexError):
+            vis = code = None
+        out.append(
+            {
+                "code": s.code,
+                "name": s.name,
+                "lat": s.lat,
+                "lng": s.lng,
+                "time": stamp,
+                "visibilityM": None if vis is None else round(vis),
+                "weatherCode": code,
+                "level": fog_level(vis),
+            }
+        )
+    return {
+        "trainNo": number,
+        "day": day.isoformat(),
+        "source": "Open-Meteo forecast at scheduled time",
+        "imd": "https://mausam.imd.gov.in/responsive/districtWiseWarning.php",
+        "stops": out,
     }

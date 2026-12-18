@@ -8,4 +8,4 @@ Try the New Delhi–Kanpur–Lucknow simulation. A 26-minute cushion becomes a 1
 
 The local demo runs end to end. A separate public train lookup was tested with irctc.dev. The AWS template connects a React frontend on Amplify to API Gateway, Python Lambda, EventBridge, DynamoDB and an optional single-recipient SNS alert. Cloud deployment and email receipt still need verification. The timetable and weather scenarios are illustrative, and the scores are uncalibrated.
 
-Developed with OpenAI Codex and ImageGen. See the README for the recording script, attribution and technical details. This is a draft for the team to review before submission.
+Developed with OpenAI Codex and Anthropic Claude Code, plus OpenAI ImageGen for illustrations. See the README for the recording script, attribution and technical details. This is a draft for the team to review before submission.
