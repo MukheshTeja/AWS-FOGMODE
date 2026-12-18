@@ -5,8 +5,8 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend import main, provider
-from backend.engine import IST, Pref, Query, Scenario, evaluate, search
+from backend.fog import main, provider
+from backend.fog.engine import IST, Pref, Query, Scenario, evaluate, search
 
 
 def trip(**args):
@@ -163,3 +163,50 @@ def test_provider_failure(monkeypatch, kind):
     with pytest.raises(HTTPException) as exc:
         provider.lookup("99999", datetime.now(IST).date())
     assert exc.value.status_code == (429 if kind == "quota" else 502)
+
+
+def test_eventbridge_and_sns_boundary(api, monkeypatch):
+    import json
+
+    import boto3
+
+    calls = []
+
+    class Client:
+        def put_events(self, Entries):
+            calls.extend(Entries)
+            return {"FailedEntryCount": 0}
+
+        def publish(self, **kwargs):
+            calls.append(kwargs)
+
+        def put_object(self, **kwargs):
+            calls.append(kwargs)
+
+    monkeypatch.setattr(boto3, "client", lambda service: Client())
+    monkeypatch.setenv("BUS", "test-bus")
+    monkeypatch.setenv("ARCHIVE", "test-bucket")
+    monkeypatch.setenv("SNS_TOPIC", "demo-topic")
+    headers = guest(api)
+    owner = main.session(headers["Authorization"])
+    monkeypatch.setenv("SNS_OWNER", owner)
+    j = api.post("/api/journeys", headers=headers, json=trip()).json()
+    path = "/api/journeys/" + j["id"] + "/events"
+    result = api.post(
+        path, headers=headers, json={"scenario": {"kind": "Dense fog"}, "version": 1}
+    )
+    assert result.json() == {"queued": True}
+    envelope = {
+        "id": "test-event",
+        "source": "fog.demo",
+        "detail": json.loads(calls[0]["Detail"]),
+    }
+    main.worker(envelope, None)
+    main.worker(envelope, None)
+    assert len([c for c in calls if "TopicArn" in c]) == 1
+    assert owner.encode() not in calls[1]["Body"]
+    monkeypatch.setenv("SNS_OWNER", "another-owner")
+    assert main.process(
+        owner, j["id"], main.Event(version=2, scenario=Scenario(kind="Cancellation"))
+    )
+    assert len([c for c in calls if "TopicArn" in c]) == 1

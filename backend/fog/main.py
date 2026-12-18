@@ -516,6 +516,22 @@ def tick():
 def worker(event, context):
     if event.get("source") == "fog.demo":
         d = event["detail"]
-        process(d["owner"], d["jid"], Event(**d["body"]))
+        body = Event(**d["body"])
+        if os.getenv("ARCHIVE"):
+            import boto3
+
+            # Archive only the simulation parameters, never the account or itinerary.
+            boto3.client("s3").put_object(
+                Bucket=os.environ["ARCHIVE"],
+                Key="simulations/" + event["id"] + ".json",
+                ContentType="application/json",
+                Body=body.scenario.model_dump_json().encode(),
+            )
+        changed = process(d["owner"], d["jid"], body)
+        logging.getLogger(__name__).warning(
+            json.dumps(
+                {"event": event.get("id"), "version": body.version, "applied": changed}
+            )
+        )
     else:
         tick()

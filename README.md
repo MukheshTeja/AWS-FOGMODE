@@ -12,7 +12,7 @@ Use Node 22.19+, npm, uv, Python 3.12 and Chrome. From the root in PowerShell ru
 
 ~~~powershell
 uv sync --frozen --link-mode=copy
-.venv/Scripts/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8014
+.venv/Scripts/python -m uvicorn backend.fog.main:app --host 127.0.0.1 --port 8014
 ~~~
 
 In another terminal start the web app.
@@ -66,3 +66,7 @@ Playwright uses installed Chrome and isolated ports 5187 and 8197. In CI install
 ## Credits
 
 Original application and fixtures developed with OpenAI Codex. The winter train illustration was generated with OpenAI ImageGen. Fonts are Inter and Manrope via Fontsource (SIL OFL). Icons are from Lucide (ISC). See package-lock.json and uv.lock for dependencies. No external reference repository code or railway dataset was copied. The repository owner has not selected a project license.
+
+## AWS and submission
+
+The [AWS architecture and runbook](docs/aws.md) covers the SAM stack and verification steps. No deployed URL is available. Review the [submission draft](docs/submission.md) against the [competition rules](https://www.wemakedevs.org/aws/winter/rules) before recording.

@@ -15,7 +15,7 @@ from pydantic import BaseModel, ValidationError
 from .engine import IST
 
 if not os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
-    load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+    load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 
 class Halt(BaseModel):

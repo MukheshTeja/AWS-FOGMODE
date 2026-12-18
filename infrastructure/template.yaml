@@ -1,0 +1,254 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Fog Mode isolated simulation and manual Amplify hosting
+Parameters:
+  DemoOwner:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^user:[0-9a-f]{64}$'
+    Description: Optional user key of the single consenting demo account
+  RunSchedule:
+    Type: String
+    Default: DISABLED
+    AllowedValues: [DISABLED, ENABLED]
+Globals:
+  Function:
+    Runtime: python3.12
+    CodeUri: ../backend/
+    MemorySize: 384
+    Timeout: 20
+    Environment:
+      Variables:
+        FOG_TABLE: !Ref State
+        BUS: !Ref Bus
+Resources:
+  Web:
+    Type: AWS::Amplify::App
+    Properties:
+      Name: !Sub '${AWS::StackName}-web'
+      Platform: WEB
+      CustomRules:
+        - Source: '</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|svg|woff|woff2|map|json|webp)$)([^.]+$)/>'
+          Target: /index.html
+          Status: '200'
+  Branch:
+    Type: AWS::Amplify::Branch
+    Properties:
+      AppId: !GetAtt Web.AppId
+      BranchName: main
+      EnableAutoBuild: false
+      Stage: DEVELOPMENT
+  State:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: id, AttributeType: S}
+        - {AttributeName: bucket, AttributeType: S}
+        - {AttributeName: due, AttributeType: N}
+      KeySchema:
+        - {AttributeName: id, KeyType: HASH}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+      GlobalSecondaryIndexes:
+        - IndexName: Due
+          KeySchema:
+            - {AttributeName: bucket, KeyType: HASH}
+            - {AttributeName: due, KeyType: RANGE}
+          Projection: {ProjectionType: KEYS_ONLY}
+  Pool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      UsernameConfiguration:
+        CaseSensitive: false
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 10
+          RequireNumbers: false
+          RequireSymbols: false
+          RequireUppercase: false
+          RequireLowercase: false
+  Client:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Pool
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 10
+        ThrottlingBurstLimit: 20
+      CorsConfiguration:
+        AllowOrigins:
+          - !Sub 'https://main.${Web.DefaultDomain}'
+        AllowHeaders: [Authorization, Content-Type]
+        AllowMethods: [GET, POST, PATCH, DELETE, OPTIONS]
+  Bus:
+    Type: AWS::Events::EventBus
+    Properties:
+      Name: !Sub '${AWS::StackName}-events'
+  Notices:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: FogMode
+  Failures:
+    Type: AWS::SQS::Queue
+    Properties:
+      SqsManagedSseEnabled: true
+      MessageRetentionPeriod: 604800
+  Archive:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireSamples
+            Status: Enabled
+            ExpirationInDays: 14
+  Service:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: fog.main.handler
+      Environment:
+        Variables:
+          POOL: !Ref Pool
+          CLIENT: !Ref Client
+          WEB_ORIGIN: !Sub 'https://main.${Web.DefaultDomain}'
+      Events:
+        Proxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /api/{proxy+}
+            Method: ANY
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt State.Arn
+            - Effect: Allow
+              Action: events:PutEvents
+              Resource: !GetAtt Bus.Arn
+            - Effect: Allow
+              Action: [cognito-idp:AdminCreateUser, cognito-idp:AdminSetUserPassword]
+              Resource: !GetAtt Pool.Arn
+  Worker:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: fog.main.worker
+      Environment:
+        Variables:
+          SNS_OWNER: !Ref DemoOwner
+          SNS_TOPIC: !Ref Notices
+          ARCHIVE: !Ref Archive
+      EventInvokeConfig:
+        MaximumRetryAttempts: 2
+        MaximumEventAgeInSeconds: 300
+        DestinationConfig:
+          OnFailure:
+            Type: SQS
+            Destination: !GetAtt Failures.Arn
+      Events:
+        Sweep:
+          Type: ScheduleV2
+          Properties:
+            State: !Ref RunSchedule
+            ScheduleExpression: rate(1 minute)
+            RetryPolicy: {MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 180}
+            DeadLetterConfig:
+              Arn: !GetAtt Failures.Arn
+        Change:
+          Type: EventBridgeRule
+          Properties:
+            EventBusName: !Ref Bus
+            Pattern:
+              source: [fog.demo]
+              detail-type: [TrainStatusUpdated]
+            RetryPolicy: {MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 180}
+            DeadLetterConfig:
+              Arn: !GetAtt Failures.Arn
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt State.Arn
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !Sub '${State.Arn}/index/Due'
+            - Effect: Allow
+              Action: sns:Publish
+              Resource: !Ref Notices
+            - Effect: Allow
+              Action: events:PutEvents
+              Resource: !GetAtt Bus.Arn
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub '${Archive.Arn}/simulations/*'
+            - Effect: Allow
+              Action: sqs:SendMessage
+              Resource: !GetAtt Failures.Arn
+  FailurePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref Failures]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: events.amazonaws.com}
+            Action: sqs:SendMessage
+            Resource: !GetAtt Failures.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !GetAtt WorkerChange.Arn
+  ApiLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${Service}'
+      RetentionInDays: 7
+  WorkerLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${Worker}'
+      RetentionInDays: 7
+  Errors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      Dimensions:
+        - {Name: FunctionName, Value: !Ref Worker}
+  Operations:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardBody: !Sub |
+        {"widgets":[{"type":"metric","width":12,"height":6,"properties":{"region":"${AWS::Region}","title":"Fog Mode errors","stat":"Sum","metrics":[["AWS/Lambda","Errors","FunctionName","${Service}"],["AWS/Lambda","Errors","FunctionName","${Worker}"]]}},{"type":"metric","width":12,"height":6,"properties":{"region":"${AWS::Region}","title":"API latency","metrics":[["AWS/ApiGateway","Latency","ApiId","${Api}"]]}}]}
+Outputs:
+  ApiBase:
+    Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+  AppId:
+    Value: !GetAtt Web.AppId
+  WebOrigin:
+    Value: !Sub 'https://main.${Web.DefaultDomain}'
+  Topic:
+    Value: !Ref Notices

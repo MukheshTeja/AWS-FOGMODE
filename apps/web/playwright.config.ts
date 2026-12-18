@@ -12,7 +12,7 @@ export default defineConfig({
         (process.platform === "win32"
           ? "..\\..\\.venv\\Scripts\\python.exe"
           : "../../.venv/bin/python") +
-        " -m uvicorn backend.main:app --app-dir ../.. --port 8197",
+        " -m uvicorn backend.fog.main:app --app-dir ../.. --port 8197",
       url: "http://127.0.0.1:8197/api/health",
       env: { FOG_DB: "testing.db", IRCTC_ENABLED: "0" },
       reuseExistingServer: false,
