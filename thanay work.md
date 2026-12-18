@@ -21,6 +21,10 @@ Branch **thanay** started at 7e9e980. The [master prompt](master%20prompt.md) is
 - [x] Sections 13–15 and 21. One-time two-train transfer check with station and weekday validation, personal walking preferences and separate scheduled and live margins. The live score needs matching recent reports. Missing, stale, ambiguous or inconsistent observations give Unknown. Tested this comparison with synthetic inputs. A real two-train outcome has not been verified.
 - [x] Sections 29–32. Local server-side key, validated response fields, temporary cache, per-process caps and authenticated lookups. Live checks returned nine scheduled New Delhi to Lucknow services and a ten-stop schedule, running report, fare breakdown and future seat calendar for 12230. Automated tests use synthetic payloads. The production build and Ruff passed. Playwright checked motion states with animations enabled, plus the existing reduced-motion checks.
 
+## Local development
+
+- [x] Added `start-dev.cmd` to launch FastAPI and Vite together on Windows. The launcher installs missing dependencies, checks readiness through the Vite proxy and stops the servers it starts.
+
 ## Remaining
 
 - [ ] Sections 2, 24–25 and 33–34. Deploy and verify the AWS stack and Amplify frontend after AWS access, permissions, budget and recipient confirmation. No deployment or SNS receipt verified.

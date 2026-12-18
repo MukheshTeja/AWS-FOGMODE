@@ -8,7 +8,9 @@ A winter rail connection planner for Indian passengers. Compare the time between
 
 ## Run locally
 
-Use Node 22.19+, npm, uv, Python 3.12 and Chrome. From the root in PowerShell run the API in one terminal.
+On Windows, double-click [start-dev.cmd](start-dev.cmd) or run `.\start-dev.cmd` from the project root. The launcher uses Node 22.19+ and installs missing project dependencies with npm and uv. When it prints "Fog Mode is ready," open [localhost:5173](http://127.0.0.1:5173). Press Ctrl+C in the launcher window to stop both servers. If Windows asks to terminate the batch job, press Y and Enter.
+
+To start the servers manually, run the API in one terminal.
 
 ~~~powershell
 uv sync --frozen --link-mode=copy
