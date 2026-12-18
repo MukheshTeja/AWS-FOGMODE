@@ -1,0 +1,9 @@
+[project]
+name="fog-mode"
+version="0.1.0"
+requires-python=">=3.12,<3.14"
+dependencies=["fastapi","uvicorn","mangum","boto3","httpx","pydantic>=2.10"]
+[dependency-groups]
+dev=["pytest","ruff","cfn-lint"]
+[tool.pytest.ini_options]
+pythonpath=["."]

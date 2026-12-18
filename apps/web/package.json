@@ -1,0 +1,4 @@
+{
+  "name":"fog-mode", "private":true, "type":"module",
+  "scripts":{"dev":"vite","build":"tsc --noEmit && vite build","test":"playwright test"}
+}
