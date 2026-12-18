@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from . import live_weather
+
 IST = timezone(timedelta(hours=5, minutes=30))
 # Approximate city coordinates and unverified, illustrative platform timings.
 stations = {
@@ -153,6 +155,15 @@ def weather(code, hour):
     }
 
 
+def conditions(code, minute):
+    """Weather at a UTC minute: Open-Meteo when reachable, otherwise the sample model."""
+    live = live_weather.at(code, minute, stations)
+    if live:
+        return live
+    hour = (minute + 330 + 30) // 60 % 24
+    return {**weather(code, hour), "source": "Sample"}
+
+
 def instance(number, day, scenario=Scenario(), index=-1):
     svc = services[number]
     kind = scenario.kind
@@ -175,7 +186,7 @@ def instance(number, day, scenario=Scenario(), index=-1):
     stops = []
     for i, s in enumerate(svc["stops"]):
         at = midnight(day) + s["minute"]
-        sample = weather(s["code"], (at // 60 + 5 + (at % 60 >= 30)) % 24)
+        sample = conditions(s["code"], at)
         # Carry forward last delay, add a bounded trend and a visibility penalty per upcoming stop.
         trend = min(4, delay // 10) if i else 0
         lag = delay + trend + (2 if i and sample["visibility"] < 500 else 0)
@@ -188,10 +199,15 @@ def instance(number, day, scenario=Scenario(), index=-1):
                 "eta": eta,
                 "delay": lag if eta is not None else None,
                 "spread": spread,
-                "platform": None
+                # A late change moves the connection to a far platform.
+                "platform": "10"
                 if following and kind == "Platform change" and not i
                 else s["platform"],
-                "weather": weather(s["code"], ((eta or at) + 330) // 60 % 24),
+                "previous": s["platform"]
+                if following and kind == "Platform change" and not i
+                else None,
+                # Forecast at the estimated arrival, so a late train meets the later weather.
+                "weather": conditions(s["code"], eta or at),
             }
         )
     return {
@@ -233,6 +249,8 @@ def risk(a, b, p):
         ]
         + profiles[p.profile]
         + p.extra
+        # Crowds and re-announcements after a late platform change.
+        + (6 if y.get("previous") else 0)
     )
     wait = None if None in (y["eta"], x["eta"]) else y["eta"] - x["eta"]
     margin = wait - walk if wait is not None else None
@@ -271,6 +289,7 @@ def risk(a, b, p):
     )
     return {
         "station": x["code"],
+        "changed": y.get("previous"),
         "transfer": walk,
         "platform": platform,
         "wait": wait,

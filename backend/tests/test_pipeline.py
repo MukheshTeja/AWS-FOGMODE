@@ -1,0 +1,319 @@
+"""Scripted scenarios, replay, domain events, train/date index, live weather and auth."""
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.fog import live_weather, main, store
+from backend.fog.engine import Scenario, evaluate, stations
+from backend.tests.test_core import guest, trip
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch):
+    monkeypatch.setenv("FOG_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(main.store, "TABLE", None)
+    for name in ("BUS", "POOL", "CLIENT", "SNS_TOPIC"):
+        monkeypatch.delenv(name, raising=False)
+    return TestClient(main.app)
+
+
+def journey(api, headers):
+    return api.post("/api/journeys", headers=headers, json=trip()).json()
+
+
+def current(api, headers):
+    return api.get("/api/state", headers=headers).json()["journeys"][0]
+
+
+def advance(monkeypatch, seconds):
+    t = main.now() + seconds
+    monkeypatch.setattr(main, "now", lambda: t)
+    main.tick()
+
+
+def play(api, monkeypatch, headers, tape):
+    j = journey(api, headers)
+    path = "/api/journeys/" + j["id"] + "/replay"
+    started = api.post(path, headers=headers, json={"tape": tape, "version": 1})
+    assert started.is_success, started.text
+    levels = [current(api, headers)["level"]]
+    for _ in range(started.json()["steps"] - 1):
+        advance(monkeypatch, main.GAP + 1)
+        levels.append(current(api, headers)["level"])
+    return j, levels
+
+
+def test_platform_change_script(api, monkeypatch):
+    headers = guest(api)
+    j, levels = play(api, monkeypatch, headers, "platform-change")
+    assert levels[0] == "Low"
+    assert levels[2] in ("High", "Critical")  # late platform change plus delay
+    assert levels[-1] == "Low"
+    state = current(api, headers)
+    assert state["replay"]["done"] and not state.get("due")
+    changed = evaluate(trip(), Scenario(kind="Platform change"))
+    assert changed["legs"][1]["start"]["platform"] == "10"
+    assert changed["risks"][0]["changed"] == "7"
+    kinds = [
+        a["reason"] for a in api.get("/api/state", headers=headers).json()["alerts"]
+    ]
+    assert "Platform change" in kinds
+
+
+def test_cancelled_connection_script(api, monkeypatch):
+    headers = guest(api)
+    j, levels = play(api, monkeypatch, headers, "cancelled-connection")
+    state = current(api, headers)
+    assert state["last"] == "Cancellation" and levels[-1] == "Critical"
+    assert state["route"]["legs"][1]["status"] == "Cancellation"
+    backup = state["route"]["alternatives"][0]
+    assert backup["legs"][1]["number"] != "10202"
+    alerts = api.get("/api/state", headers=headers).json()["alerts"]
+    assert alerts[0]["reason"] == "Cancellation"
+    assert "Backup train" in alerts[0]["message"]
+
+
+def test_replay_and_history(api, monkeypatch):
+    headers = guest(api)
+    j, levels = play(api, monkeypatch, headers, "winter-replay")
+    state = api.get("/api/state", headers=headers).json()
+    assert state["journeys"][0]["replay"]["mode"] == "Replay"
+    assert {a["mode"] for a in state["alerts"][:-1]} == {"Replay"}
+    history = len(state["journeys"][0]["history"])
+    path = "/api/journeys/" + j["id"] + "/replay"
+    version = state["journeys"][0]["version"]
+    again = api.post(
+        path, headers=headers, json={"tape": "history", "version": version}
+    )
+    assert again.json()["mode"] == "Replay" and again.json()["steps"] == history
+    for _ in range(history):
+        advance(monkeypatch, main.GAP + 1)
+    replayed = current(api, headers)
+    assert replayed["last"] == "Recovered" and replayed["replay"]["done"]
+    assert len(replayed["history"]) == history  # a replay does not re-record itself
+    # A manual update stops a running replay.
+    api.post(
+        path,
+        headers=headers,
+        json={"tape": "fog-morning", "version": replayed["version"]},
+    )
+    v = current(api, headers)["version"]
+    manual = {"scenario": {"kind": "Normal"}, "version": v}
+    api.post("/api/journeys/" + j["id"] + "/events", headers=headers, json=manual)
+    assert current(api, headers)["replay"] is None
+    assert (
+        api.post(
+            path, headers=headers, json={"tape": "nope", "version": v + 1}
+        ).status_code
+        == 404
+    )
+    forged = {**manual, "version": v + 1, "replay": "fog-morning"}
+    assert (
+        api.post(
+            "/api/journeys/" + j["id"] + "/events", headers=headers, json=forged
+        ).status_code
+        == 422
+    )
+
+
+def test_catalog(api):
+    tapes = {t["id"]: t for t in api.get("/api/replays").json()}
+    assert {"platform-change", "cancelled-connection", "winter-replay"} <= set(tapes)
+    assert tapes["winter-replay"]["mode"] == "Replay"
+    assert api.get("/api/health").json()["mode"] == "Simulation and replay"
+
+
+def test_train_day_index(api):
+    headers = guest(api)
+    owner = main.session(headers["Authorization"])
+    j = journey(api, headers)
+    assert store.watchers("10101", "2026-12-18") == [(owner, j["id"])]
+    assert store.watchers("10202", "2026-12-18") == [(owner, j["id"])]
+    state = api.get("/api/state", headers=headers).json()
+    path = "/api/journeys/" + j["id"]
+    dense = {"scenario": {"kind": "Dense fog"}, "version": 1}
+    api.post(path + "/events", headers=headers, json=dense)
+    state = api.get("/api/state", headers=headers).json()["journeys"][0]
+    alt = state["route"]["alternatives"][0]
+    api.post(path + "/switch", headers=headers, json={"key": alt["key"], "version": 2})
+    assert store.watchers("10202", "2026-12-18") == []
+    new = alt["legs"][1]["number"]
+    assert store.watchers(new, alt["legs"][1]["day"]) == [(owner, j["id"])]
+    api.delete(path, headers=headers)
+    assert store.watchers("10101", "2026-12-18") == []
+
+
+def test_weather_event_reevaluates_watchers(api, monkeypatch):
+    headers = guest(api)
+    j = journey(api, headers)
+    emitted = []
+    monkeypatch.setattr(
+        main, "emit", lambda kind, d: emitted.append((kind, d)) or main.handle(kind, d)
+    )
+    bands = {code: "clear" for code in stations}
+    monkeypatch.setattr(live_weather, "bands", lambda day, s: dict(bands))
+    main.forecast_check()
+    first = [d for k, d in emitted if k == "WeatherForecastUpdated"]
+    assert first and set(first[0]["stations"]) == set(stations)
+    before = current(api, headers)["version"]
+    emitted.clear()
+    main.forecast_check()
+    assert not emitted  # unchanged bands publish nothing
+    bands["CNB"] = "dense"
+    main.forecast_check()
+    updates = [d for k, d in emitted if k == "WeatherForecastUpdated"]
+    assert updates[0]["stations"] == ["CNB"]
+    assert main.refresh({"day": "2026-12-18", "stations": ["CNB"]}) == 1
+    assert current(api, headers)["version"] > before
+    assert main.refresh({"day": "2026-12-18", "stations": ["JP"]}) == 0
+    assert j
+
+
+def test_live_weather_parsing(monkeypatch):
+    monkeypatch.setenv("WEATHER_LIVE", "1")
+    live_weather.cache.update(expires=0, grid=None)
+    hours = [f"2026-12-18T{h:02d}:00" for h in range(24)]
+
+    def get(url, params, **kw):
+        n = len(params["latitude"].split(","))
+        row = {
+            "hourly": {
+                "time": hours,
+                "visibility": [120.0] * 24,
+                "temperature_2m": [9.4] * 24,
+            }
+        }
+        return httpx.Response(200, json=[row] * n, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", get)
+    from datetime import date
+
+    from backend.fog.engine import conditions, midnight
+
+    w = conditions("CNB", midnight(date(2026, 12, 18)) + 7 * 60)
+    assert w == {
+        "visibility": 120,
+        "temp": 9,
+        "condition": "Dense fog",
+        "source": "Open-Meteo",
+        "time": "2026-12-18T07:00",
+    }
+    assert live_weather.bands(date(2026, 12, 18), stations)["CNB"] == "dense"
+    # Outside the forecast window the sample model fills in, and says so.
+    assert conditions("CNB", midnight(date(2027, 3, 1)))["source"] == "Sample"
+    live_weather.cache.update(expires=0, grid=None)
+
+    def down(*a, **kw):
+        raise httpx.ConnectError("offline")
+
+    monkeypatch.setattr(httpx, "get", down)
+    assert conditions("CNB", midnight(date(2026, 12, 18)))["source"] == "Sample"
+    live_weather.cache.update(expires=0, grid=None)
+
+
+def test_network_labels_weather_source(api):
+    body = api.get("/api/network?day=2026-12-18").json()
+    assert body["weatherSource"] == "Sample"
+    assert body["weather"]["CNB"][7]["source"] == "Sample"
+
+
+def test_judge_demo_login(api):
+    token = api.post("/api/auth/demo").json()["token"]
+    headers = {"Authorization": "Bearer " + token}
+    state = api.get("/api/state", headers=headers).json()
+    assert state["name"] == "Judge demo"
+    assert len(state["journeys"]) == 1
+    assert len(state["journeys"][0]["route"]["legs"]) == 2
+    other = {"Authorization": "Bearer " + api.post("/api/auth/demo").json()["token"]}
+    jid = state["journeys"][0]["id"]
+    assert api.delete("/api/journeys/" + jid, headers=other).status_code == 404
+
+
+def test_cognito_mode(api, monkeypatch):
+    import boto3
+    from botocore.exceptions import ClientError
+
+    created, calls = [], []
+
+    class Cognito:
+        def admin_create_user(self, **kw):
+            created.append(kw["Username"])
+
+        def admin_set_user_password(self, **kw):
+            pass
+
+        def get_user(self, AccessToken):
+            calls.append(AccessToken)
+            if AccessToken != "a.b.c":
+                raise ClientError(
+                    {"Error": {"Code": "NotAuthorizedException"}}, "GetUser"
+                )
+            return {"Username": "Judge-One"}
+
+        def global_sign_out(self, AccessToken):
+            calls.append("out")
+
+    monkeypatch.setattr(boto3, "client", lambda service: Cognito())
+    monkeypatch.setenv("POOL", "pool")
+    monkeypatch.setenv("CLIENT", "client-id")
+    monkeypatch.setenv("AWS_REGION", "ap-south-1")
+    main.cognito_cache.clear()
+    health = api.get("/api/health").json()
+    assert health["auth"] == "Cognito"
+    assert health["cognito"] == {"region": "ap-south-1", "client": "client-id"}
+    body = {"username": "judge-one", "password": "long-enough-pass"}
+    assert api.post("/api/auth/register", json=body).json() == {"cognito": True}
+    assert created == ["judge-one"]
+    assert api.post("/api/auth/login", json=body).status_code == 400
+    headers = {"Authorization": "Bearer a.b.c"}
+    state = api.get("/api/state", headers=headers).json()
+    assert state["name"] == "judge-one"
+    api.get("/api/state", headers=headers)
+    assert calls.count("a.b.c") == 1  # validated tokens are cached briefly
+    assert (
+        api.get("/api/state", headers={"Authorization": "Bearer x.y.z"}).status_code
+        == 401
+    )
+    # Guests and the judge demo still use local sessions in deployed mode.
+    assert api.get("/api/state", headers=guest(api)).is_success
+    assert api.delete("/api/session", headers=headers).is_success and "out" in calls
+    main.cognito_cache.clear()
+
+
+def test_users_cannot_reach_each_others_journeys(api):
+    owner, intruder = guest(api), guest(api)
+    j = journey(api, owner)
+    path = "/api/journeys/" + j["id"]
+    event = {"scenario": {"kind": "Dense fog"}, "version": 1}
+    assert api.post(path + "/events", headers=owner, json=event).is_success
+    alerts = api.get("/api/state", headers=owner).json()["alerts"]
+    attempts = [
+        api.post(path + "/events", headers=intruder, json={**event, "version": 2}),
+        api.post(
+            path + "/simulate",
+            headers=intruder,
+            json={"scenario": event["scenario"], "pref": {}},
+        ),
+        api.post(
+            path + "/switch", headers=intruder, json={"key": j["key"], "version": 2}
+        ),
+        api.post(
+            path + "/replay",
+            headers=intruder,
+            json={"tape": "fog-morning", "version": 2},
+        ),
+        api.delete(path, headers=intruder),
+    ]
+    assert [r.status_code for r in attempts] == [404] * 5
+    assert all("Dense fog" not in r.text and j["key"] not in r.text for r in attempts)
+    seen = api.get("/api/state", headers=intruder).json()
+    assert seen["journeys"] == [] and seen["alerts"] == []
+    api.patch("/api/notifications/" + alerts[0]["id"], headers=intruder)
+    api.patch("/api/notifications/all", headers=intruder)
+    assert not any(
+        a["read"] for a in api.get("/api/state", headers=owner).json()["alerts"]
+    )
+    assert current(api, owner)["version"] == 2
+    unauthenticated = api.post(path + "/simulate", json={"scenario": {}, "pref": {}})
+    assert unauthenticated.status_code == 401

@@ -23,7 +23,7 @@ def trip(**args):
         ("Feed lost", "Unknown", None),
         ("Cancellation", "Critical", None),
         ("Diversion", "Critical", None),
-        ("Platform change", "Moderate", 19),
+        ("Platform change", "Low", 20),
     ],
 )
 def test_risk(kind, level, margin):
@@ -183,6 +183,17 @@ def test_eventbridge_and_sns_boundary(api, monkeypatch):
         def put_object(self, **kwargs):
             calls.append(kwargs)
 
+    def envelope(entry):
+        return {
+            "id": "event-" + str(calls.index(entry)),
+            "source": entry["Source"],
+            "detail-type": entry["DetailType"],
+            "detail": json.loads(entry["Detail"]),
+        }
+
+    def bus(kind):
+        return [c for c in calls if c.get("DetailType") == kind]
+
     monkeypatch.setattr(boto3, "client", lambda service: Client())
     monkeypatch.setenv("BUS", "test-bus")
     monkeypatch.setenv("ARCHIVE", "test-bucket")
@@ -196,17 +207,25 @@ def test_eventbridge_and_sns_boundary(api, monkeypatch):
         path, headers=headers, json={"scenario": {"kind": "Dense fog"}, "version": 1}
     )
     assert result.json() == {"queued": True}
-    envelope = {
-        "id": "test-event",
-        "source": "fog.demo",
-        "detail": json.loads(calls[0]["Detail"]),
-    }
-    main.worker(envelope, None)
-    main.worker(envelope, None)
+    status = envelope(bus("TrainStatusUpdated")[0])
+    main.worker(status, None)
+    main.worker(status, None)  # a redelivered event is ignored by its version
+    archived = [c for c in calls if "Bucket" in c]
+    assert owner.encode() not in archived[0]["Body"]
+    assert len(bus("ConnectionRiskChanged")) == 1
+    assert bus("ConnectionRiskChanged")[0]["Detail"].count("Critical")
+    requested = bus("NotificationRequested")
+    assert len(requested) == 1
+    assert not [c for c in calls if "TopicArn" in c]  # email waits for the worker
+    main.worker(envelope(requested[0]), None)
+    main.worker(envelope(requested[0]), None)  # delivered once per alert
     assert len([c for c in calls if "TopicArn" in c]) == 1
-    assert owner.encode() not in calls[1]["Body"]
+    alerts = api.get("/api/state", headers=headers).json()["alerts"]
+    assert alerts[0]["delivery"] == "Sent"
     monkeypatch.setenv("SNS_OWNER", "another-owner")
     assert main.process(
         owner, j["id"], main.Event(version=2, scenario=Scenario(kind="Cancellation"))
     )
+    for entry in bus("NotificationRequested")[1:]:
+        main.worker(envelope(entry), None)
     assert len([c for c in calls if "TopicArn" in c]) == 1
