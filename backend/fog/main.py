@@ -16,13 +16,14 @@ from fastapi.responses import JSONResponse
 from mangum import Mangum
 from pydantic import Field
 
-from . import provider, store
+from . import live_weather, provider, replay, store
 from .engine import (
     IST,
     Pref,
     Query,
     Scenario,
     Strict,
+    conditions,
     evaluate,
     instance,
     midnight,
@@ -30,7 +31,6 @@ from .engine import (
     search,
     services,
     stations,
-    weather,
 )
 
 
@@ -46,11 +46,56 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+cognito_cache = {}
+
+
+def cognito():
+    return os.getenv("POOL") and os.getenv("CLIENT")
+
+
+def workspace(owner, name=None, expires=None):
+    if store.read(owner)[0]:
+        return
+    data = {
+        "name": name,
+        "preferences": Settings().model_dump(),
+        "journeys": {},
+        "alerts": [],
+    }
+    if expires:
+        data["expires"] = expires
+    store.save(owner, 0, data)
+
+
+def cognito_owner(token):
+    """Validate a Cognito access token with GetUser and map it to the user's workspace."""
+    key = digest(token)
+    hit = cognito_cache.get(key)
+    if hit and hit[1] > now():
+        return hit[0]
+    import boto3
+    from botocore.exceptions import ClientError
+
+    try:
+        user = boto3.client("cognito-idp").get_user(AccessToken=token)
+    except ClientError:
+        raise HTTPException(401, "Session expired") from None
+    name = user["Username"].lower()
+    owner = "user:" + digest(name)
+    workspace(owner, name)
+    if len(cognito_cache) > 500:
+        cognito_cache.clear()
+    cognito_cache[key] = (owner, now() + 300)
+    return owner
+
+
 def session(authorization: str = Header("")):
     if not authorization.startswith("Bearer "):
         raise HTTPException(401, "Sign in again")
-    key = "token:" + digest(authorization[7:])
-    _, s = store.read(key)
+    token = authorization[7:]
+    if cognito() and token.count(".") == 2:
+        return cognito_owner(token)
+    _, s = store.read("token:" + digest(token))
     if s.get("expires", 0) <= now():
         raise HTTPException(401, "Session expired")
     return s["owner"]
@@ -96,50 +141,73 @@ class Auth(Strict):
     password: str = Field(min_length=10, max_length=100)
 
 
+def throttle(request):
+    recent = attempts[request.client.host if request.client else "api"]
+    while recent and recent[0] < now() - 60:
+        recent.popleft()
+    if len(recent) >= 12:
+        raise HTTPException(429, "Wait a minute before trying again")
+    recent.append(now())
+
+
+def demo_workspace(owner, expires):
+    """An isolated, pre-filled workspace so judges see a monitored transfer at once."""
+    workspace(owner, "Judge demo", expires)
+    rev, data = store.read(owner)
+    day = datetime.datetime.now(IST).date()
+    while day.weekday() not in services["10202"]["days"]:
+        day += datetime.timedelta(days=1)
+    q = Query(day=day, trains=["10101", "10202"], via=["CNB"])
+    routes = search(q)
+    if routes:
+        j = new_journey(routes[0]["key"], q)
+        data["journeys"][j["id"]] = j
+        record(data, j, "Monitoring started")
+        commit(owner, rev, data)
+        watch(owner, j)
+
+
 @app.post("/api/auth/{mode}")
 def auth(mode: str, request: Request, body: Auth | None = None):
     name = None
     owner = "guest:" + uid()
-    if mode != "guest":
+    if mode == "demo":
+        throttle(request)
+        owner = "demo:" + uid()
+    elif mode != "guest":
         if not body or mode not in ("login", "register"):
             raise HTTPException(400, "Enter account details")
-        recent = attempts[request.client.host if request.client else "api"]
-        while recent and recent[0] < now() - 60:
-            recent.popleft()
-        if len(recent) >= 12:
-            raise HTTPException(429, "Wait a minute before trying again")
-        recent.append(now())
+        throttle(request)
         name = body.username.lower()
         owner = "user:" + digest(name)
-        if os.getenv("POOL"):
+        if cognito():
+            # Deployed mode: Cognito owns identities. The browser signs in to
+            # Cognito directly; the API only creates users because the pool
+            # disallows self sign-up.
+            if mode == "login":
+                raise HTTPException(400, "Sign in with Cognito")
             import boto3
             from botocore.exceptions import ClientError
 
             client = boto3.client("cognito-idp")
             try:
-                if mode == "register":
-                    client.admin_create_user(
-                        UserPoolId=os.environ["POOL"],
-                        Username=name,
-                        MessageAction="SUPPRESS",
-                    )
-                    client.admin_set_user_password(
-                        UserPoolId=os.environ["POOL"],
-                        Username=name,
-                        Password=body.password,
-                        Permanent=True,
-                    )
-                result = client.initiate_auth(
-                    ClientId=os.environ["CLIENT"],
-                    AuthFlow="USER_PASSWORD_AUTH",
-                    AuthParameters={"USERNAME": name, "PASSWORD": body.password},
+                client.admin_create_user(
+                    UserPoolId=os.environ["POOL"],
+                    Username=name,
+                    MessageAction="SUPPRESS",
                 )
-                if "AuthenticationResult" not in result:
-                    raise HTTPException(401, "Additional authentication required")
+                client.admin_set_user_password(
+                    UserPoolId=os.environ["POOL"],
+                    Username=name,
+                    Password=body.password,
+                    Permanent=True,
+                )
             except ClientError:
                 raise HTTPException(
-                    400, "Check username and password or choose another username"
-                )
+                    400, "Choose another username or a longer password"
+                ) from None
+            workspace(owner, name)
+            return {"cognito": True}
         else:
             key = "auth:" + digest(name)
             rev, user = store.read(key)
@@ -156,22 +224,23 @@ def auth(mode: str, request: Request, body: Auth | None = None):
     token = secrets.token_urlsafe(32)
     expires = now() + 86400
     store.save("token:" + digest(token), 0, {"owner": owner, "expires": expires})
-    if not store.read(owner)[0]:
-        data = {
-            "name": name,
-            "preferences": Settings().model_dump(),
-            "journeys": {},
-            "alerts": [],
-        }
-        if not name:
-            data["expires"] = expires
-        store.save(owner, 0, data)
+    if mode == "demo":
+        demo_workspace(owner, expires)
+    else:
+        workspace(owner, name, None if name else expires)
     return {"token": token}
 
 
 @app.delete("/api/session")
 def logout(authorization: str = Header(...), owner=Depends(session)):
-    key = "token:" + digest(authorization[7:])
+    token = authorization[7:]
+    if cognito() and token.count(".") == 2:
+        import boto3
+
+        cognito_cache.pop(digest(token), None)
+        boto3.client("cognito-idp").global_sign_out(AccessToken=token)
+        return {"ok": True}
+    key = "token:" + digest(token)
     store.save(key, store.read(key)[0], {"expires": now()})
     return {"ok": True}
 
@@ -199,11 +268,38 @@ class Event(Strict):
     scenario: Scenario
     version: int
     auto: bool = False
+    replay: str | None = Field(None, max_length=40)
+    step: int = Field(0, ge=0, le=40)
+
+
+class Play(Strict):
+    tape: str = Field(max_length=40)
+    version: int
+
+
+GAP = int(os.getenv("REPLAY_GAP", "30"))
 
 
 @app.get("/api/health")
 def health():
-    return {"mode": "Simulation", "model": "trend-v1"}
+    return {
+        "mode": "Simulation and replay",
+        "model": "trend-v1",
+        "weather": "Open-Meteo" if live_weather.enabled() else "Sample",
+        "auth": "Cognito" if cognito() else "Local",
+        # Public identifiers the browser needs to sign in to Cognito directly.
+        "cognito": {
+            "region": os.getenv("AWS_REGION", ""),
+            "client": os.environ["CLIENT"],
+        }
+        if cognito()
+        else None,
+    }
+
+
+@app.get("/api/replays")
+def tapes():
+    return replay.catalog()
 
 
 @app.get("/api/network")
@@ -227,13 +323,19 @@ def network(day: datetime.date | None = None):
             ("Morning mist", "ALJN", "Moderate", "Weather", 240, 550),
         ]
     ]
+    grid = {
+        s: [conditions(s, midnight(day) + h * 60) for h in range(24)] for s in stations
+    }
+    sources = {w["source"] for hours in grid.values() for w in hours}
     return {
         "live": provider.enabled(),
         "day": day,
         "stations": stations,
         "profiles": profiles,
         "services": services,
-        "weather": {s: [weather(s, h) for h in range(24)] for s in stations},
+        "weather": grid,
+        "weatherSource": sources.pop() if len(sources) == 1 else "Mixed",
+        "weatherUpdated": live_weather.updated(),
         "events": events,
         "updated": now(),
     }
@@ -334,6 +436,7 @@ def record(data, j, reason=None):
                 "message": message,
                 "channel": "In-app",
                 "delivery": "Stored",
+                "mode": (j.get("replay") or {}).get("mode", "Simulation"),
             },
         )
         del data["alerts"][60:]
@@ -351,6 +454,29 @@ def state(owner=Depends(session)):
     }
 
 
+def runs(key):
+    """Train runs ("number@day") in a route key."""
+    return [part.split(":")[0] for part in key.split("|")] if key else []
+
+
+def watch(owner, j, old_key=None):
+    """Keep the train/date index in step so weather and train events find journeys."""
+    for run in set(runs(old_key)) - set(runs(j["key"])):
+        store.unwatch(owner, j["id"], *run.split("@"))
+    for run in runs(j["key"]):
+        store.watch(owner, j["id"], *run.split("@"))
+
+
+def new_journey(key, q):
+    return {
+        "id": uid(),
+        "key": key,
+        "query": q.model_dump(mode="json"),
+        "scenario": Scenario().model_dump(),
+        "version": 0,
+    }
+
+
 @app.post("/api/journeys")
 def create(body: Create, owner=Depends(session)):
     rev, data = store.read(owner)
@@ -358,26 +484,23 @@ def create(body: Create, owner=Depends(session)):
         raise HTTPException(400, "Remove a journey before adding another")
     if not any(r["key"] == body.key for r in search(body.query)):
         raise HTTPException(422, "Search again for an available route")
-    j = {
-        "id": uid(),
-        "key": body.key,
-        "query": body.query.model_dump(mode="json"),
-        "scenario": Scenario().model_dump(),
-        "version": 0,
-    }
+    j = new_journey(body.key, body.query)
     data["journeys"][j["id"]] = j
     record(data, j, "Monitoring started")
     commit(owner, rev, data)
+    watch(owner, j)
     return j
 
 
 @app.delete("/api/journeys/{jid}")
 def delete(jid: str, owner=Depends(session)):
     rev, data = store.read(owner)
-    get(data, jid)
+    j = get(data, jid)
     del data["journeys"][jid]
     data["alerts"] = [a for a in data["alerts"] if a["journey"] != jid]
     commit(owner, rev, data)
+    for run in runs(j["key"]):
+        store.unwatch(owner, jid, *run.split("@"))
     return {"ok": True}
 
 
@@ -394,7 +517,8 @@ def switch(jid: str, body: Switch, owner=Depends(session)):
         r["key"] for r in evaluate(j)["alternatives"]
     ]:
         raise HTTPException(409, "Recheck alternatives")
-    j.update(key=body.key, due=None)
+    old = j["key"]
+    j.update(key=body.key, due=None, replay=None)
     if j["scenario"]["kind"] in (
         "Cancellation",
         "Diversion",
@@ -407,6 +531,7 @@ def switch(jid: str, body: Switch, owner=Depends(session)):
     j["scenario"]["second"] = 0
     record(data, j, "Monitoring switched")
     commit(owner, rev, data)
+    watch(owner, j, old)
     return j
 
 
@@ -438,7 +563,15 @@ def process(owner, jid, body):
     j = get(data, jid)
     if j["version"] != body.version:
         return False
+    tape = j.get("replay") or {}
+    if body.replay and (
+        tape.get("tape") != body.replay
+        or tape.get("step") != body.step
+        or tape.get("done")
+    ):
+        return False  # a duplicate or a step from a replay that was stopped
     previous = Scenario(**j["scenario"])
+    old = j.get("level")
     j["scenario"] = body.scenario.model_dump()
     if body.scenario.kind in ("Missing updates", "Feed lost"):
         # Keep the last report as the baseline while uncertainty grows.
@@ -446,20 +579,147 @@ def process(owner, jid, body):
             38 if previous.kind in ("Dense fog", "Both delayed") else 0
         )
         j["scenario"]["first"] = min(180, j["scenario"]["first"])
-    j["due"] = now() + 30 if body.auto else None
+    if body.replay:
+        tape["step"] = body.step + 1
+        tape["done"] = tape["step"] >= len(tape["steps"])
+        j["due"] = None if tape["done"] else now() + GAP
+    elif body.auto:
+        steps, mode, title = replay.steps("fog-morning", j)
+        j["replay"] = {
+            "tape": "fog-morning",
+            "mode": mode,
+            "title": title,
+            "steps": steps,
+            "step": 0,
+            "done": False,
+        }
+        j["due"] = now() + GAP
+    else:
+        j["replay"] = None
+        j["due"] = None
+    if body.replay != "history":
+        j.setdefault("history", []).append({"at": now(), "scenario": j["scenario"]})
+        del j["history"][:-30]
     alert = record(data, j)
     commit(owner, rev, data)
     logging.info("Evaluated %s version %d risk %s", jid, j["version"], j["level"])
-    if os.getenv("SNS_TOPIC") and owner == os.getenv("SNS_OWNER") and alert:
-        if alert["level"] in ("High", "Critical"):
-            import boto3
-
-            boto3.client("sns").publish(
-                TopicArn=os.environ["SNS_TOPIC"],
-                Subject="Fog Mode simulation",
-                Message=alert["reason"] + ". " + alert["message"],
-            )
+    follow_up(owner, j, old, alert)
     return True
+
+
+def follow_up(owner, j, old, alert):
+    """Publish the domain events that follow a re-evaluation."""
+    mode = (j.get("replay") or {}).get("mode", "Simulation")
+    if j["level"] != old:
+        emit(
+            "ConnectionRiskChanged",
+            {
+                "owner": owner,
+                "jid": j["id"],
+                "from": old,
+                "to": j["level"],
+                "version": j["version"],
+                "mode": mode,
+            },
+        )
+    if alert:
+        emit(
+            "NotificationRequested",
+            {
+                "owner": owner,
+                "jid": j["id"],
+                "alert": alert["id"],
+                "level": alert["level"],
+                "reason": alert["reason"],
+                "message": alert["message"],
+                "mode": mode,
+            },
+        )
+
+
+def emit(kind, detail):
+    """Put a follow-on event on the bus, or handle it in-process locally."""
+    if not os.getenv("BUS"):
+        handle(kind, detail)
+        return
+    import boto3
+
+    try:
+        result = boto3.client("events").put_events(
+            Entries=[
+                {
+                    "EventBusName": os.environ["BUS"],
+                    "Source": "fog.demo",
+                    "DetailType": kind,
+                    "Detail": json.dumps(detail),
+                }
+            ]
+        )
+        if result["FailedEntryCount"]:
+            logging.error("Could not publish %s", kind)
+    except Exception:
+        # The state change is already committed; a lost follow-on event only
+        # delays an email or a metric, so never fail the request for it.
+        logging.exception("Could not publish %s", kind)
+
+
+def deliver(d):
+    """NotificationRequested: email the single consenting demo owner, once per alert."""
+    if not (os.getenv("SNS_TOPIC") and d["owner"] == os.getenv("SNS_OWNER")):
+        return False
+    if d["level"] not in ("High", "Critical"):
+        return False
+    rev, data = store.read(d["owner"])
+    alert = next((a for a in data.get("alerts", []) if a["id"] == d["alert"]), None)
+    if not alert or alert.get("delivery") == "Sent":
+        return False
+    import boto3
+
+    boto3.client("sns").publish(
+        TopicArn=os.environ["SNS_TOPIC"],
+        Subject="Fog Mode " + d.get("mode", "Simulation").lower(),
+        Message=d["reason"] + ". " + d["message"],
+    )
+    alert.update(channel="Email", delivery="Sent")
+    store.save(d["owner"], rev, data)
+    return True
+
+
+def refresh(d):
+    """WeatherForecastUpdated: re-evaluate journeys on trains calling at changed stations."""
+    day = datetime.date.fromisoformat(d["day"])
+    changed = set(d["stations"])
+    seen = set()
+    for number, svc in services.items():
+        if not changed & {s["code"] for s in svc["stops"]}:
+            continue
+        # A run that started the previous evening can still reach these stations today.
+        for start in (day - datetime.timedelta(days=1), day):
+            for owner, jid in store.watchers(number, start.isoformat()):
+                if (owner, jid) in seen:
+                    continue
+                seen.add((owner, jid))
+                rev, data = store.read(owner)
+                j = data.get("journeys", {}).get(jid)
+                if not j:
+                    continue
+                old = j.get("level")
+                alert = record(data, j, None)
+                commit(owner, rev, data)
+                follow_up(owner, j, old, alert)
+    return len(seen)
+
+
+def handle(kind, detail):
+    if kind == "NotificationRequested":
+        return deliver(detail)
+    if kind == "WeatherForecastUpdated":
+        return refresh(detail)
+    if kind == "ConnectionRiskChanged":
+        logging.getLogger(__name__).warning(
+            json.dumps({k: v for k, v in detail.items() if k != "owner"})
+        )
+    return None
 
 
 def dispatch(owner, jid, body):
@@ -486,6 +746,8 @@ def dispatch(owner, jid, body):
 
 @app.post("/api/journeys/{jid}/events")
 def update(jid: str, body: Event, owner=Depends(session)):
+    if body.replay:
+        raise HTTPException(422, "Start replays from the replay control")
     if get(store.read(owner)[1], jid)["version"] != body.version or not dispatch(
         owner, jid, body
     ):
@@ -493,29 +755,95 @@ def update(jid: str, body: Event, owner=Depends(session)):
     return {"queued": bool(os.getenv("BUS"))}
 
 
+@app.post("/api/journeys/{jid}/replay")
+def play(jid: str, body: Play, owner=Depends(session)):
+    """Run a scripted scenario or a replay through the normal event pipeline."""
+    rev, data = store.read(owner)
+    j = get(data, jid)
+    if body.version != j["version"]:
+        raise HTTPException(409, "Already updated. Refresh.")
+    if body.tape != "history" and body.tape not in replay.TAPES:
+        raise HTTPException(404, "Replay not found")
+    steps, mode, title = replay.steps(body.tape, j)
+    if len(steps) < 2:
+        raise HTTPException(422, "Record at least two updates before replaying")
+    if len(runs(j["key"])) < 2 and any(
+        s["kind"] in ("Platform change", "Cancellation") for s in steps
+    ):
+        raise HTTPException(422, "This scenario needs a journey with a connection")
+    j["replay"] = {
+        "tape": body.tape,
+        "mode": mode,
+        "title": title,
+        "steps": steps,
+        "step": 0,
+        "done": False,
+    }
+    commit(owner, rev, data)
+    dispatch(
+        owner,
+        jid,
+        Event(
+            version=j["version"],
+            scenario=Scenario(**steps[0]),
+            replay=body.tape,
+            step=0,
+        ),
+    )
+    return {"queued": bool(os.getenv("BUS")), "mode": mode, "steps": len(steps)}
+
+
+def forecast_check():
+    """Publish WeatherForecastUpdated when a station's worst fog band changes."""
+    today = datetime.datetime.now(IST).date()
+    for day in (today, today + datetime.timedelta(days=1)):
+        bands = live_weather.bands(day, stations)
+        if not bands:
+            return
+        key = "weather:" + day.isoformat()
+        rev, known = store.read(key)
+        changed = sorted(c for c, b in bands.items() if known.get(c) != b)
+        if not changed:
+            continue
+        try:
+            store.save(key, rev, {**bands, "expires": now() + 3 * 86400})
+        except HTTPException:
+            continue  # another worker already recorded this change
+        emit(
+            "WeatherForecastUpdated",
+            {"day": day.isoformat(), "stations": changed, "bands": bands},
+        )
+
+
 def tick():
     for owner in store.due_keys(now()):
         _, data = store.read(owner)
         for j in data.get("journeys", {}).values():
-            if j.get("due") and j["due"] <= now():
-                kind = {
-                    "Normal": "Dense fog",
-                    "Dense fog": "Missing updates",
-                    "Missing updates": "Both delayed",
-                }.get(j["last"], "Recovered")
+            if not (j.get("due") and j["due"] <= now()):
+                continue
+            tape = j.get("replay") or {}
+            if tape and not tape.get("done"):
                 dispatch(
                     owner,
                     j["id"],
                     Event(
                         version=j["version"],
-                        scenario=Scenario(kind=kind),
-                        auto=kind != "Recovered",
+                        scenario=Scenario(**tape["steps"][tape["step"]]),
+                        replay=tape["tape"],
+                        step=tape["step"],
                     ),
                 )
+    forecast_check()
 
 
 def worker(event, context):
-    if event.get("source") == "fog.demo":
+    kind = event.get("detail-type")
+    if event.get("source") == "fog.demo" and kind not in (None, "TrainStatusUpdated"):
+        result = handle(kind, event["detail"])
+        logging.getLogger(__name__).warning(
+            json.dumps({"event": event.get("id"), "type": kind, "result": result})
+        )
+    elif event.get("source") == "fog.demo":
         d = event["detail"]
         body = Event(**d["body"])
         if os.getenv("ARCHIVE"):

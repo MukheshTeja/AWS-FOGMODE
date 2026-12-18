@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 from contextlib import closing
+from datetime import date, datetime
 
 from fastapi import HTTPException
 
@@ -91,3 +92,73 @@ def due_keys(timestamp):
                 (timestamp,),
             )
         ]
+
+
+# Train/date index: one small item per (journey, train run) so weather and train
+# events can find the journeys that ride a given train on a given day.
+def db_watch():
+    c = db()
+    c.execute(
+        "CREATE TABLE IF NOT EXISTS watches (owner TEXT, jid TEXT, train TEXT,"
+        " day TEXT, PRIMARY KEY (owner, jid, train, day))"
+    )
+    return c
+
+
+def watch_id(owner, jid, train, day):
+    return f"watch#{train}@{day}#{owner}#{jid}"
+
+
+def watch(owner, jid, train, day):
+    if TABLE:
+        expires = (
+            int(
+                datetime.combine(
+                    date.fromisoformat(day), datetime.min.time()
+                ).timestamp()
+            )
+            + 3 * 86400
+        )
+        table().put_item(
+            Item={
+                "id": watch_id(owner, jid, train, day),
+                "train": train,
+                "day": day,
+                "owner": owner,
+                "jid": jid,
+                "expires": expires,
+            }
+        )
+        return
+    with closing(db_watch()) as c, c:
+        c.execute(
+            "INSERT OR IGNORE INTO watches VALUES (?,?,?,?)", (owner, jid, train, day)
+        )
+
+
+def unwatch(owner, jid, train, day):
+    if TABLE:
+        table().delete_item(Key={"id": watch_id(owner, jid, train, day)})
+        return
+    with closing(db_watch()) as c, c:
+        c.execute(
+            "DELETE FROM watches WHERE owner=? AND jid=? AND train=? AND day=?",
+            (owner, jid, train, day),
+        )
+
+
+def watchers(train, day):
+    if TABLE:
+        from boto3.dynamodb.conditions import Key
+
+        rows = table().query(
+            IndexName="TrainDay",
+            KeyConditionExpression=Key("train").eq(train) & Key("day").eq(day),
+            Limit=100,
+        )["Items"]
+        return [(r["owner"], r["jid"]) for r in rows]
+    with closing(db_watch()) as c:
+        return c.execute(
+            "SELECT owner, jid FROM watches WHERE train=? AND day=? LIMIT 100",
+            (train, day),
+        ).fetchall()
