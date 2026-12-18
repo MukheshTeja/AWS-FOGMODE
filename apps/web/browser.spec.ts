@@ -256,3 +256,32 @@ test("station names require a verified search result", async ({ page }) => {
     .click();
   await expect(page).toHaveURL(/\/train\?origin=ST&destination=LKO/);
 });
+test("judge demo plays a cancelled connection through the pipeline", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Start judge demo" }).click();
+  await page.waitForURL("**/journeys");
+  await page.getByRole("link", { name: /New Delhi.*Lucknow/ }).click();
+  await expect(page.getByText("Journey timeline")).toBeVisible();
+  await page
+    .getByLabel("Scenario or replay")
+    .selectOption("cancelled-connection");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  const player = page.getByRole("region", { name: "Scenarios and replay" });
+  await expect(player).toContainText("Connecting train cancelled");
+  // The local scheduler advances one step every few seconds.
+  await expect(page.getByText("Cancellation reported").first()).toBeVisible({
+    timeout: 30000,
+  });
+  await expect(page.getByText(/Critical risk ·/).first()).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Switch monitoring/ }).first(),
+  ).toBeVisible();
+  await expect(player).toContainText("Last run: Simulation");
+  await page.getByRole("link", { name: "Account and settings" }).click();
+  await expect(page.getByText("Judge demo")).toBeVisible();
+  expect(errors).toEqual([]);
+});

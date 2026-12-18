@@ -11,7 +11,13 @@ export type Search = Pref & {
   sort: string;
 };
 export type Scenario = { kind: string; first: number; second: number };
-export type Weather = { temp: number; visibility: number; condition: string };
+export type Weather = {
+  temp: number;
+  visibility: number;
+  condition: string;
+  source: "Open-Meteo" | "Sample";
+  time?: string;
+};
 export type Stop = {
   code: string;
   eta: number | null;
@@ -20,6 +26,7 @@ export type Stop = {
   delay: number | null;
   weather: Weather;
   platform: string | null;
+  previous?: string | null;
 };
 export type Train = {
   id: string;
@@ -42,6 +49,7 @@ export type Risk = {
   action: string;
   platform: string;
   uncertainty: number | null;
+  changed?: string | null;
 };
 export type Trip = {
   legs: Leg[];
@@ -52,6 +60,21 @@ export type Trip = {
   key: string;
 };
 export type Route = Trip & { alternatives: Trip[] };
+export type Replay = {
+  tape: string;
+  mode: "Simulation" | "Replay";
+  title: string;
+  steps: Scenario[];
+  step: number;
+  done: boolean;
+};
+export type Tape = {
+  id: string;
+  title: string;
+  mode: "Simulation" | "Replay";
+  summary: string;
+  steps: number;
+};
 export type Journey = {
   id: string;
   query: Search;
@@ -60,7 +83,9 @@ export type Journey = {
   level: string;
   scenario: Scenario;
   updated: number;
-  due?: number;
+  due?: number | null;
+  replay?: Replay | null;
+  history?: { at: number; scenario: Scenario }[];
 };
 type Notice = {
   id: string;
@@ -70,6 +95,7 @@ type Notice = {
   message: string;
   at: number;
   read: boolean;
+  mode?: string;
 };
 export type State = {
   name: string | null;
@@ -88,6 +114,8 @@ export type Network = {
     { name: string; stops: { code: string }[]; days: number[] }
   >;
   weather: Record<string, Weather[]>;
+  weatherSource: "Open-Meteo" | "Sample" | "Mixed";
+  weatherUpdated: number | null;
   events: {
     title: string;
     code: string;
@@ -97,12 +125,82 @@ export type Network = {
     end: number;
   }[];
 };
+export type Health = {
+  mode: string;
+  weather: string;
+  auth: "Cognito" | "Local";
+  cognito: { region: string; client: string } | null;
+};
 let token = localStorage.getItem("fog-session");
 let pending: Promise<void> | undefined;
+let health: Promise<Health> | undefined;
+export function getHealth() {
+  health ??= fetch((import.meta.env.VITE_API_URL || "") + "/api/health")
+    .then((r) => r.json() as Promise<Health>)
+    .catch(() => {
+      health = undefined;
+      return {
+        mode: "Simulation",
+        weather: "Sample",
+        auth: "Local",
+        cognito: null,
+      } as Health;
+    });
+  return health;
+}
+function keep(next: string | null, refresh?: string | null) {
+  token = next;
+  if (next) localStorage.setItem("fog-session", next);
+  else localStorage.removeItem("fog-session");
+  if (refresh) localStorage.setItem("fog-refresh", refresh);
+  else if (refresh === null || !next) localStorage.removeItem("fog-refresh");
+}
+// Deployed mode: the browser talks to Cognito directly, so passwords never
+// pass through the Fog Mode API. InitiateAuth needs no AWS credentials.
+async function cognitoAuth(params: Record<string, string>, flow: string) {
+  const { cognito } = await getHealth();
+  if (!cognito) throw Error("Cognito is not configured");
+  const response = await fetch(
+    "https://cognito-idp." + cognito.region + ".amazonaws.com/",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-amz-json-1.1",
+        "X-Amz-Target": "AWSCognitoIdentityProviderService.InitiateAuth",
+      },
+      body: JSON.stringify({
+        AuthFlow: flow,
+        ClientId: cognito.client,
+        AuthParameters: params,
+      }),
+      signal: AbortSignal.timeout(15000),
+    },
+  );
+  const result = await response.json().catch(() => ({}));
+  const tokens = result.AuthenticationResult;
+  if (!response.ok || !tokens?.AccessToken)
+    throw Error(
+      result.ChallengeName
+        ? "This account needs a step Fog Mode does not support."
+        : "Check username and password",
+    );
+  keep(tokens.AccessToken, tokens.RefreshToken ?? localStorage["fog-refresh"]);
+}
+async function renew() {
+  const refresh = localStorage.getItem("fog-refresh");
+  if (!refresh) return false;
+  try {
+    await cognitoAuth({ REFRESH_TOKEN: refresh }, "REFRESH_TOKEN_AUTH");
+    return true;
+  } catch {
+    return false;
+  }
+}
 export async function api<T>(
   path: string,
   body?: unknown,
   method = body ? "POST" : "GET",
+  retry = true,
 ): Promise<T> {
   const response = await fetch(
     (import.meta.env.VITE_API_URL || "") + "/api/" + path,
@@ -121,8 +219,8 @@ export async function api<T>(
     .catch(() => ({ detail: "Start the Fog Mode API and retry." }));
   if (!response.ok) {
     if (response.status === 401 && !path.startsWith("auth/")) {
-      localStorage.removeItem("fog-session");
-      token = null;
+      if (retry && (await renew())) return api<T>(path, body, method, false);
+      keep(null);
       throw Error("Session expired. Reload to continue.");
     }
     throw Error(result.detail || "Could not complete request. Try again.");
@@ -130,8 +228,23 @@ export async function api<T>(
   return result;
 }
 export async function authenticate(mode: string, body?: unknown) {
-  token = (await api<{ token: string }>("auth/" + mode, body, "POST")).token;
-  localStorage.setItem("fog-session", token);
+  const { cognito } = await getHealth();
+  if (cognito && (mode === "login" || mode === "register")) {
+    const { username, password } = body as Record<string, string>;
+    if (mode === "register") await api("auth/register", body, "POST");
+    await cognitoAuth(
+      { USERNAME: username.toLowerCase(), PASSWORD: password },
+      "USER_PASSWORD_AUTH",
+    );
+    return;
+  }
+  keep(
+    (await api<{ token: string }>("auth/" + mode, body, "POST")).token,
+    null,
+  );
+}
+export function signOut() {
+  keep(null);
 }
 export async function loadState() {
   if (!token) {

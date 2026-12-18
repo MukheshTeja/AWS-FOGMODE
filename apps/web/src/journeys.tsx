@@ -8,6 +8,8 @@ import {
   SlidersHorizontal,
   Radio,
   RotateCcw,
+  Play,
+  Square,
 } from "lucide-react";
 import {
   api,
@@ -22,6 +24,7 @@ import {
   type Route,
   type Scenario,
   type Risk,
+  type Tape,
 } from "./data";
 import { Level, MapView, Timeline } from "./visual";
 import { Preferences } from "./planner";
@@ -56,6 +59,7 @@ export function Journeys() {
             <small>
               {j.query.day} · {j.route.legs.map((l) => l.number).join(" → ")} ·{" "}
               {j.scenario.kind}
+              {j.replay && !j.replay.done && " · " + j.replay.mode + " running"}
             </small>
           </div>
           <Level r={weakest(j.route)} />
@@ -88,6 +92,12 @@ function RiskPanel({ r, route, i }: { r: Risk; route: Route; i: number }) {
         <Level r={r} />
       </div>
       <p>{r.action}</p>
+      {r.changed && (
+        <p className="Moderate" role="status">
+          Connecting train moved from platform {r.changed} to {b.platform}. We
+          added 6 min for crowds and re-announcements.
+        </p>
+      )}
       <div className="stats">
         <div>
           <small>Arrival</small>
@@ -165,6 +175,35 @@ function Monitor({ j }: { j: Journey }) {
       notify(res.queued ? "Update queued" : "Simulation updated");
     });
   }
+  const tapes = useQuery({
+    queryKey: ["replays"],
+    queryFn: () => api<Tape[]>("replays"),
+    staleTime: Infinity,
+  });
+  const connected = j.route.legs.length > 1;
+  const options = (tapes.data || []).filter(
+    (t) =>
+      connected || !["platform-change", "cancelled-connection"].includes(t.id),
+  );
+  const [tape, pickTape] = useState(
+    connected ? "platform-change" : "fog-morning",
+  );
+  const playing = j.replay && !j.replay.done ? j.replay : null;
+  function play() {
+    run(async () => {
+      const res = await api<{ queued: boolean; mode: string }>(
+        path + "/replay",
+        { tape, version: j.version },
+      );
+      notify(
+        res.queued
+          ? "Update queued"
+          : res.mode === "Replay"
+            ? "Replay started"
+            : "Scenario started",
+      );
+    });
+  }
   const risks = route.risks
     .map((r, i) => ({ r, i }))
     .sort(
@@ -229,11 +268,11 @@ function Monitor({ j }: { j: Journey }) {
         </label>
         <button
           className="secondary"
-          disabled={busy || sim}
-          onClick={() => event(j.due ? j.scenario : normal, !j.due)}
+          disabled={busy || sim || !!playing}
+          onClick={() => event(normal, true)}
         >
           <Radio />
-          {j.due ? "Pause demo" : "Auto demo"}
+          Auto demo
         </button>
         <button disabled={busy || sim} onClick={() => event(normal)}>
           <RotateCcw />
@@ -243,6 +282,67 @@ function Monitor({ j }: { j: Journey }) {
           Updated {stamp(j.updated)} · {route.legs[0].reliability}
         </small>
       </div>
+      <section
+        className="panel controls replay"
+        aria-label="Scenarios and replay"
+      >
+        {playing ? (
+          <>
+            <p aria-live="polite">
+              <strong className="badge">{playing.mode}</strong> {playing.title}{" "}
+              · step {playing.step} of {playing.steps.length}
+              {playing.steps[playing.step] &&
+                " · next: " + playing.steps[playing.step].kind}
+            </p>
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => event(j.scenario)}
+            >
+              <Square />
+              Stop
+            </button>
+          </>
+        ) : (
+          <>
+            <label>
+              Scenario or replay
+              <select
+                disabled={busy || sim}
+                value={tape}
+                onChange={(e) => pickTape(e.target.value)}
+              >
+                {options.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.mode}: {t.title}
+                  </option>
+                ))}
+                {(j.history?.length ?? 0) >= 2 && (
+                  <option value="history">
+                    Replay: this journey's recorded updates
+                  </option>
+                )}
+              </select>
+            </label>
+            <button
+              className="primary"
+              disabled={busy || sim || !options.length}
+              onClick={play}
+            >
+              <Play />
+              Play
+            </button>
+            <small>
+              {tape === "history"
+                ? "Plays back this journey's own status updates."
+                : options.find((t) => t.id === tape)?.summary}{" "}
+              Each step runs through the same event pipeline as a live update.
+              {j.replay?.done &&
+                " Last run: " + j.replay.mode + " · " + j.replay.title + "."}
+            </small>
+          </>
+        )}
+      </section>
       {sim && (
         <section className="panel">
           <div className="split">

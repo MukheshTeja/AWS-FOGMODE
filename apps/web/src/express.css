@@ -1176,3 +1176,32 @@ main {
   border-radius: 12px;
   overflow: hidden;
 }
+
+/* Mode labels, scenario player and judge entry */
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  color: var(--soft);
+}
+.replay p {
+  margin: 0;
+}
+.replay small {
+  flex-basis: 100%;
+}
+.judge {
+  margin: 8px 0 24px;
+  padding: 16px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.judge h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 0;
+}

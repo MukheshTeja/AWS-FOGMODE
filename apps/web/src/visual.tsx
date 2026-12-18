@@ -135,7 +135,7 @@ export function Timeline({ train: t }: { train: Train }) {
         {t.number} · {t.name}
       </h3>
       <p>
-        {t.status} · {t.reliability} · Last sample {t.age} min ago in simulation
+        {t.status} · {t.reliability} · Last simulated report {t.age} min ago
       </p>
       {t.stops.map((s, i) => (
         <div key={s.code} className="stop">
@@ -148,6 +148,7 @@ export function Timeline({ train: t }: { train: Train }) {
                   ? "Next stop"
                   : "Scheduled stop"}{" "}
               · PF {s.platform || "unknown"}
+              {s.previous && " (changed from " + s.previous + ")"}
             </small>
           </div>
           <div>
@@ -163,7 +164,11 @@ export function Timeline({ train: t }: { train: Train }) {
             </small>
           </div>
           <div>
-            {s.weather.temp}°C<small>{s.weather.visibility} m visibility</small>
+            {s.weather.temp}°C
+            <small>
+              {s.weather.visibility} m ·{" "}
+              {s.weather.source === "Open-Meteo" ? "forecast at ETA" : "sample"}
+            </small>
           </div>
         </div>
       ))}

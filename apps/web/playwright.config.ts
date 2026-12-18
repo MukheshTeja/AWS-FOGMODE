@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
 export default defineConfig({
+  testMatch: "browser.spec.ts",
   use: {
     baseURL: "http://127.0.0.1:5187",
     channel: process.env.CI ? undefined : "chrome",
@@ -14,7 +15,12 @@ export default defineConfig({
           : "../../.venv/bin/python") +
         " -m uvicorn backend.fog.main:app --app-dir ../.. --port 8197",
       url: "http://127.0.0.1:8197/api/health",
-      env: { FOG_DB: "testing.db", IRCTC_ENABLED: "0" },
+      env: {
+        FOG_DB: "testing.db",
+        IRCTC_ENABLED: "0",
+        WEATHER_LIVE: "0",
+        REPLAY_GAP: "1",
+      },
       reuseExistingServer: false,
     },
     {
