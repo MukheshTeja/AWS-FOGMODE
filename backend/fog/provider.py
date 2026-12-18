@@ -11,7 +11,16 @@ from typing import Annotated
 import httpx
 from dotenv import load_dotenv
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+from pydantic import (
+    BaseModel,
+    Field,
+    OnErrorOmit,
+    RootModel,
+    TypeAdapter,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from .engine import IST, Pref, midnight, risk
 
@@ -54,6 +63,25 @@ class Station(BaseModel):
     code: Code
     name: str
     state: str | None = None
+
+
+class StationSuggestion(Station):
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, name: str) -> str:
+        if not any(char.isalpha() for char in name):
+            raise ValueError("Station name must contain a letter.")
+        return name
+
+
+class StationSuggestions(RootModel[list[OnErrorOmit[StationSuggestion]]]):
+    @model_validator(mode="wrap")
+    @classmethod
+    def reject_unusable_results(cls, payload, validate):
+        result = validate(payload)
+        if payload and not result.root:
+            raise ValueError("Station search returned no usable records.")
+        return result
 
 
 class Call(Station):
@@ -218,7 +246,8 @@ def lookup(number: str, day: date):
 
 @router.get("/stations")
 def station_search(q: Term):
-    return fetch("trains/stations", {"q": q}, list[Station], 300)
+    results = fetch("trains/stations", {"q": q.lower()}, StationSuggestions, 300)
+    return results.root
 
 
 @router.get("/names")

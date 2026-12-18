@@ -25,6 +25,11 @@ Branch **thanay** started at 7e9e980. The [master prompt](master%20prompt.md) is
 
 - [x] Added `start-dev.cmd` to launch FastAPI and Vite together on Windows. The launcher installs missing dependencies, checks readiness through the Vite proxy and stops the servers it starts.
 
+## Station search fix
+
+- [x] Sections 7–8, 22 and 31. Station autocomplete keeps valid provider results when individual rows are malformed. The UI requires a returned station, supports retry and accepts exact name or code matches with Enter.
+- [x] Live checks returned Surat (ST) for `sur`, `sura`, `surat` and `ST`. A Surat-to-Lucknow search returned one scheduled service for the tested date. The backend suite has 27 passing tests, and a Chrome regression test covers retry and selecting the verified station code.
+
 ## Remaining
 
 - [ ] Sections 2, 24–25 and 33–34. Deploy and verify the AWS stack and Amplify frontend after AWS access, permissions, budget and recipient confirmation. No deployment or SNS receipt verified.

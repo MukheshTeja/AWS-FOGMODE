@@ -203,3 +203,56 @@ test("lookup, animation states and overnight service", async ({ page }) => {
   }
   expect(failures).toEqual([]);
 });
+test("station names require a verified search result", async ({ page }) => {
+  await page.route("**/api/network", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), live: true },
+    });
+  });
+  let searches = 0;
+  await page.route("**/api/rail/stations?*", async (route) => {
+    expect(new URL(route.request().url()).searchParams.get("q")).toBe("surat");
+    searches += 1;
+    await route.fulfill(
+      searches === 1
+        ? {
+            status: 502,
+            json: { detail: "Station lookup temporarily unavailable." },
+          }
+        : {
+            json: [
+              { code: "ST", name: "Surat" },
+              { code: "UDN", name: "Udhna Jn" },
+            ],
+          },
+    );
+  });
+  await page.route("**/api/rail/between?*", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.goto("/");
+  const from = page.getByRole("textbox", { name: "From", exact: true });
+  await from.fill("surat");
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "Station lookup temporarily unavailable." }),
+  ).toBeVisible();
+  await from.press("Enter");
+  await expect(from).toHaveValue("surat");
+  await expect(
+    page.getByRole("button", { name: "Use code SURAT" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Retry station search" }).click();
+  await expect(page.getByRole("button", { name: "Surat ST" })).toBeVisible();
+  await expect(from).toBeFocused();
+  await from.press("Enter");
+  await expect(from).toHaveValue("Surat");
+  await page
+    .locator(".railForm")
+    .getByRole("button", { name: "Search trains", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/train\?origin=ST&destination=LKO/);
+});

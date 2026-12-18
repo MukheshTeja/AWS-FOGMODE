@@ -84,6 +84,36 @@ def test_station_cache_and_projection(local):
     assert client.get("/api/rail/55555/schedule").json()["stations"][1]["code"] == "BBB"
 
 
+def test_station_search_skips_malformed_rows(local, monkeypatch):
+    client, _ = local
+    payload = [
+        {"code": "ST", "name": "Surat"},
+        {"code": "SURAT5KM", "name": "07:00"},
+        {"code": "BAD", "name": "07:00"},
+        {"code": "UDN", "name": "Udhna Jn"},
+        None,
+    ]
+
+    def fetch(url, **kwargs):
+        return httpx.Response(
+            200,
+            json={"success": True, "data": payload},
+            request=httpx.Request("GET", url),
+        )
+
+    monkeypatch.setattr(httpx, "get", fetch)
+    response = client.get("/api/rail/stations?q=surat")
+    assert response.status_code == 200
+    assert [(row["code"], row["name"]) for row in response.json()] == [
+        ("ST", "Surat"),
+        ("UDN", "Udhna Jn"),
+    ]
+    payload[:] = [{"code": "BADCODE123", "name": "Invalid"}]
+    assert client.get("/api/rail/stations?q=abcd").status_code == 502
+    payload.clear()
+    assert client.get("/api/rail/stations?q=xyz").json() == []
+
+
 def test_fare_segment_and_date(local):
     client, calls = local
     assert (

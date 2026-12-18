@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -150,6 +150,7 @@ function StationField({
   const [text, type] = useState(""),
     [term, submit] = useState(""),
     [open, show] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const t = setTimeout(() => submit(text.trim()), 550);
     return () => clearTimeout(t);
@@ -164,7 +165,9 @@ function StationField({
     submit("");
     show(false);
   }
-  const rows = text.trim() === term ? matches.data || [] : [];
+  const query = text.trim();
+  const rows = query === term ? matches.data || [] : [];
+  const waiting = query !== term || matches.isFetching;
   return (
     <div
       className="choose"
@@ -181,8 +184,10 @@ function StationField({
         <span>
           {label}
           <input
+            ref={input}
             aria-label={label}
             autoComplete="off"
+            spellCheck={false}
             value={open ? text : value.name}
             placeholder={value.name || "Name or code"}
             maxLength={48}
@@ -196,10 +201,15 @@ function StationField({
               if (e.key === "Escape") e.currentTarget.blur();
               if (e.key === "Enter") {
                 e.preventDefault();
-                const code = text.trim().toUpperCase();
-                const found = rows.find((s) => s.code === code) || rows[0];
-                if (found || /^[A-Z0-9]{1,6}$/.test(code)) {
-                  select(found || { name: code, code });
+                const exact = rows.find(
+                  (s) =>
+                    s.code.toLowerCase() === query.toLowerCase() ||
+                    s.name.toLowerCase() === query.toLowerCase(),
+                );
+                const found =
+                  exact ?? (rows.length === 1 ? rows[0] : undefined);
+                if (found) {
+                  select(found);
                   e.currentTarget.blur();
                 }
               }
@@ -217,29 +227,28 @@ function StationField({
             </button>
           ))}
           {!rows.length && (
-            <p>
-              {text.trim().length < 2
-                ? "Type a station name or code"
-                : matches.isFetching || term !== text.trim()
-                  ? "Searching stations…"
-                  : matches.error?.message || "No matching stations"}
-            </p>
+            <>
+              <p role="status">
+                {query.length < 2
+                  ? "Type a station name or code"
+                  : waiting
+                    ? "Searching stations…"
+                    : matches.error?.message ||
+                      "No matching stations. Try a different name or code."}
+              </p>
+              {query.length >= 2 && !waiting && matches.isError && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    input.current?.focus();
+                    void matches.refetch();
+                  }}
+                >
+                  Retry station search
+                </button>
+              )}
+            </>
           )}
-          {text.trim() &&
-            /^[A-Za-z0-9]{1,6}$/.test(text.trim()) &&
-            !rows.some((s) => s.code === text.trim().toUpperCase()) && (
-              <button
-                type="button"
-                onClick={() =>
-                  select({
-                    name: text.toUpperCase().trim(),
-                    code: text.toUpperCase().trim(),
-                  })
-                }
-              >
-                Use code {text.trim().toUpperCase()}
-              </button>
-            )}
         </div>
       )}
     </div>
