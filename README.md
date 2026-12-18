@@ -78,7 +78,7 @@ Playwright uses installed Chrome and isolated ports 5187 and 8197. In CI install
 
 ## Credits
 
-Original application and fixtures developed with OpenAI Codex and Anthropic Claude Code (Claude Sonnet 5.5), including the OpenFreeMap map and Open-Meteo fog outlook. The winter train illustration and three travel icons were generated with OpenAI ImageGen. Fonts are Inter and Manrope via Fontsource (SIL OFL). Icons are from Lucide (ISC). See package-lock.json and uv.lock for dependencies. No external reference repository code or railway dataset was copied. The repository owner has not selected a project license.
+Original application and fixtures developed with OpenAI Codex and Anthropic Claude Code, including the OpenFreeMap map and Open-Meteo fog outlook. The winter train illustration and three travel icons were generated with OpenAI ImageGen. Fonts are Inter and Manrope via Fontsource (SIL OFL). Icons are from Lucide (ISC). See package-lock.json and uv.lock for dependencies. No external reference repository code or railway dataset was copied. The repository owner has not selected a project license.
 
 ## AWS and submission
 
