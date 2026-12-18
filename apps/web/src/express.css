@@ -1169,3 +1169,10 @@ main {
     outline: 2px solid Highlight;
   }
 }
+
+.fogmap {
+  width: 100%;
+  min-height: 320px;
+  border-radius: 12px;
+  overflow: hidden;
+}

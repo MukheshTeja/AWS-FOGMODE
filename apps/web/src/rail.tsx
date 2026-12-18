@@ -19,6 +19,7 @@ import {
 import { api, duration, mins, pref, stamp, useApp, type Risk } from "./data";
 import { Action, Art, Glide, Reveal } from "./interactions";
 import { Level } from "./visual";
+import { FogMap, bandLabel, fogColor, fogLabel, type FogStop } from "./fogmap";
 
 type Station = { name: string; code: string; state?: string };
 type TrainHit = {
@@ -546,94 +547,56 @@ function Between({ rows, day }: { rows: Match[]; day: string }) {
   );
 }
 
-function RoutePlot({ stops }: { stops: Call[] }) {
+function RoutePlot({ number, day }: { number: string; day: string }) {
   const [selected, select] = useState(0);
-  const points = stops.filter(
-    (s): s is Call & { lat: number; lng: number } =>
-      s.lat != null &&
-      s.lng != null &&
-      Math.abs(s.lat) <= 90 &&
-      Math.abs(s.lng) <= 180 &&
-      (s.lat !== 0 || s.lng !== 0),
+  const fog = useRail<{ stops: FogStop[]; source: string; imd: string }>(
+    "rail/" + number + "/fog?" + params({ day }),
   );
-  if (points.length < 2) return null;
-  const xs = points.map((s) => s.lng),
-    ys = points.map((s) => s.lat);
-  const left = Math.min(...xs),
-    top = Math.max(...ys);
-  const width = Math.max(...xs) - left,
-    height = top - Math.min(...ys);
-  const scale = Math.min(540 / (width || 0.01), 158 / (height || 0.01));
-  const xy = points.map((s) => [
-    300 + (s.lng - left - width / 2) * scale,
-    100 + (top - s.lat - height / 2) * scale,
-  ]);
-  const current = points[selected];
+  if (fog.isLoading)
+    return <section className="plot">Loading fog outlook…</section>;
+  if (fog.error)
+    return (
+      <section className="plot" role="alert">
+        {fog.error.message}
+      </section>
+    );
+  const stops = fog.data?.stops ?? [];
+  if (stops.length < 2) return null;
+  const current = stops[Math.min(selected, stops.length - 1)];
   return (
     <section className="plot">
       <div>
-        <h3>Station map</h3>
+        <h3>Fog outlook along the route</h3>
         <p>
-          Approximate route through {points.length} geolocated stops. Select a
-          marker to inspect the timetable.
+          Forecast visibility at each stop around its scheduled time. The dashed
+          line joins stations and is approximate, not surveyed track.
         </p>
         <label>
           Station
           <select value={selected} onChange={(e) => select(+e.target.value)}>
-            {points.map((s, i) => (
+            {stops.map((s, i) => (
               <option key={i} value={i}>
-                {s.code} · {s.name}
+                {s.code} · {s.name} · {fogLabel(s)}
               </option>
             ))}
           </select>
         </label>
+        <small style={{ color: fogColor[current.level] }}>
+          {bandLabel[current.level]} · {fogLabel(current)} ·{" "}
+          {current.time.replace("T", " ")} IST
+        </small>
         <small>
-          {current.distanceKm ?? "—"} km · Arrival {current.arrival || "—"} ·
-          Departure {current.departure || "—"}
+          {fog.data?.source} · Not an official warning. Weather data by{" "}
+          <a href="https://open-meteo.com/">Open-Meteo</a> (
+          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+          ). Check{" "}
+          <a href={fog.data?.imd} target="_blank" rel="noreferrer">
+            IMD district warnings
+          </a>
+          .
         </small>
       </div>
-      <svg
-        viewBox="0 0 600 200"
-        role="group"
-        aria-label="Approximate scheduled route"
-      >
-        <polyline
-          points={xy.map((pt) => pt.join(",")).join(" ")}
-          stroke="currentColor"
-          strokeWidth="3"
-          fill="none"
-          strokeLinejoin="round"
-        />
-        {xy.map(([x, y], i) => (
-          <g
-            key={i}
-            role="button"
-            tabIndex={0}
-            aria-label={points[i].name}
-            aria-pressed={selected === i}
-            onClick={() => select(i)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                select(i);
-              }
-            }}
-          >
-            <title>
-              {points[i].code} · {points[i].name}
-            </title>
-            <circle cx={x} cy={y} r={13} fill="transparent" />
-            <circle
-              cx={x}
-              cy={y}
-              r={selected === i ? 9 : 5}
-              strokeWidth="3"
-              stroke="currentColor"
-              fill={selected === i ? "var(--accent)" : "var(--panel)"}
-            />
-          </g>
-        ))}
-      </svg>
+      <FogMap stops={stops} selected={selected} onSelect={select} />
     </section>
   );
 }
@@ -641,7 +604,7 @@ function ScheduleList({ train, day }: { train: Schedule; day: string }) {
   return (
     <div className="panel board">
       <h2>Scheduled route</h2>
-      <RoutePlot stops={train.stations} />
+      <RoutePlot number={train.trainNo} day={day} />
       <div className="railStop head">
         <span>Station</span>
         <span>Arrival</span>

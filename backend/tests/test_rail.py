@@ -200,3 +200,54 @@ def test_live_connection(local, monkeypatch, fault):
     assert result["scheduledBuffer"] == 33
     assert result["risk"]["buffer"] == (33 if fault == "none" else None)
     assert result["risk"]["level"] == ("Low" if fault == "none" else "Unknown")
+
+
+def test_fog_bands_follow_imd():
+    from backend.fog.provider import fog_level
+
+    assert [fog_level(v) for v in (None, 49, 50, 199, 200, 499, 500, 999, 1000)] == [
+        "unknown",
+        "very_dense",
+        "dense",
+        "dense",
+        "moderate",
+        "moderate",
+        "shallow",
+        "shallow",
+        "clear",
+    ]
+
+
+def test_plausible_drops_misplaced_stop():
+    from backend.fog.provider import Call, plausible
+
+    def call(code, lat, lng, km):
+        return Call(code=code, name=code, lat=lat, lng=lng, distanceKm=km)
+
+    rows = [
+        call("A", 28.6, 77.2, 0),
+        call("B", 25.3, 88.6, 190),
+        call("C", 28.3, 79.4, 250),
+    ]
+    assert [s.code for s in plausible(rows)] == ["A", "C"]
+
+
+def test_provider_out_of_credits(monkeypatch):
+    import httpx
+    import pytest
+    from fastapi import HTTPException
+
+    from backend.fog import provider
+
+    monkeypatch.setenv("IRCTC_API_KEY", "x")
+    monkeypatch.setenv("IRCTC_ENABLED", "1")
+    monkeypatch.delenv("AWS_LAMBDA_FUNCTION_NAME", raising=False)
+    monkeypatch.setattr(
+        httpx,
+        "get",
+        lambda *a, **k: httpx.Response(402, request=httpx.Request("GET", "http://x")),
+    )
+    provider.cache.clear()
+    with pytest.raises(HTTPException) as e:
+        provider.fetch("trains/12230", {}, dict, 1)
+    assert e.value.status_code == 503 and "credits" in e.value.detail

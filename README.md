@@ -49,7 +49,7 @@ The React, TypeScript and Vite client uses React Router, TanStack Query, Motion,
 
 ## Sources and limits
 
-**All monitored journeys, platform numbers, disruption notices and weather are simulated.** Maps are coordinate-based schematics with individually selectable station markers. Confirm real travel through [NTES](https://enquiry.indianrail.gov.in/ntes/) and [IMD](https://mausam.imd.gov.in/). No ticket changes, fare checks, PNR handling or nationwide tracking.
+**All monitored journeys, platform numbers, disruption notices and weather are simulated.** Simulated journeys use coordinate-based schematics. The train schedule page shows an OpenFreeMap/MapLibre map with Open-Meteo forecast visibility per stop. See [ATTRIBUTIONS.md](ATTRIBUTIONS.md). Confirm real travel through [NTES](https://enquiry.indianrail.gov.in/ntes/) and [IMD](https://mausam.imd.gov.in/). No ticket changes, fare checks, PNR handling or nationwide tracking.
 
 ### Local railway lookup
 
@@ -78,7 +78,7 @@ Playwright uses installed Chrome and isolated ports 5187 and 8197. In CI install
 
 ## Credits
 
-Original application and fixtures developed with OpenAI Codex. The winter train illustration and three travel icons were generated with OpenAI ImageGen. Fonts are Inter and Manrope via Fontsource (SIL OFL). Icons are from Lucide (ISC). See package-lock.json and uv.lock for dependencies. No external reference repository code or railway dataset was copied. The repository owner has not selected a project license.
+Original application and fixtures developed with OpenAI Codex and Anthropic Claude Code (Claude Sonnet 5.5), including the OpenFreeMap map and Open-Meteo fog outlook. The winter train illustration and three travel icons were generated with OpenAI ImageGen. Fonts are Inter and Manrope via Fontsource (SIL OFL). Icons are from Lucide (ISC). See package-lock.json and uv.lock for dependencies. No external reference repository code or railway dataset was copied. The repository owner has not selected a project license.
 
 ## AWS and submission
 
