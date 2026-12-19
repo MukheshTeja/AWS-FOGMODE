@@ -133,9 +133,13 @@ export function Timeline({ train: t }: { train: Train }) {
       <h3>
         <TrainFront />
         {t.number} · {t.name}
+        {t.status === "Cancellation" && (
+          <span className="badge cancelled-badge">CANCELLED</span>
+        )}
       </h3>
       <p>
-        {t.status} · {t.reliability} · Last simulated report {t.age} min ago
+        {t.status !== "Cancellation" && `${t.status} · `}
+        {t.reliability} · Last simulated report {t.age} min ago
       </p>
       {t.stops.map((s, i) => (
         <div key={s.code} className="stop">

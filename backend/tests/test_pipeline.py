@@ -73,6 +73,31 @@ def test_cancelled_connection_script(api, monkeypatch):
     assert alerts[0]["reason"] == "Cancellation"
     assert "Backup train" in alerts[0]["message"]
 
+def test_cancelled_run_stays_excluded_after_switch(api, monkeypatch):
+    headers = guest(api)
+    j, levels = play(api, monkeypatch, headers, "cancelled-connection")
+
+    state = current(api, headers)
+    path = "/api/journeys/" + j["id"]
+
+    cancelled_run = state["route"]["legs"][1]["id"]
+    backup = state["route"]["alternatives"][0]
+
+    switched = api.post(
+        path + "/switch",
+        headers=headers,
+        json={"key": backup["key"], "version": state["version"]},
+    )
+
+    assert switched.is_success
+
+    updated = current(api, headers)
+
+    assert all(
+        leg["id"] != cancelled_run
+        for leg in updated["route"]["alternatives"]
+        for leg in leg["legs"]
+    )
 
 def test_replay_and_history(api, monkeypatch):
     headers = guest(api)

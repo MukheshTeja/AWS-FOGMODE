@@ -496,8 +496,8 @@ export function Planner() {
     ...initial,
     ...Object.fromEntries(url),
     extra: Number(url.get("extra") ?? initial.extra),
-    trains: url.get("trains")?.split(",") || [],
-    via: url.get("via")?.split(",") || [],
+    trains: (url.get("trains") ?? "").split(",").filter((t) => t.trim() !== ""),
+    via: (url.get("via") ?? "").split(",").filter((v) => v.trim() !== ""),
   };
   const result = useQuery({
     queryKey: ["routes", q],

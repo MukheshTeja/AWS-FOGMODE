@@ -321,18 +321,23 @@ def describe(legs, p):
     }
 
 
-def search(q: Query, prefix=None, exclude=None, overrides=None):
+def search(q: Query, prefix=None, exclude=None, overrides=None, excluded_runs=None):
     """Bounded time-dependent enumeration, including previous-day overnight runs."""
     prefix = prefix or []
     start = midnight(q.day) + q.after.hour * 60 + q.after.minute
     trains = []
+    excluded_runs = set(excluded_runs or [])
     for offset in (-1, 0, 1, 2):
         day = q.day + timedelta(days=offset)
         for n, svc in services.items():
             if day.weekday() not in svc["days"]:
                 continue
             train = (overrides or {}).get(n + "@" + str(day)) or instance(n, day)
-            if train["id"] != exclude and train["status"] == "Running":
+            if (
+                train["id"] != exclude
+                and train["id"] not in excluded_runs
+                and train["status"] == "Running"
+            ):
                 trains.append(train)
     routes = []
 
@@ -418,5 +423,6 @@ def evaluate(j, scenario=None, pref=None):
             legs[:cut],
             legs[cut]["id"],
             overrides,
+            j.get("cancelled_runs", []),
         )[:3]
     return {**result, "alternatives": alts}
