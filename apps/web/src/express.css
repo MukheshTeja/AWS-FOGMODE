@@ -446,16 +446,11 @@ main {
   color: var(--ice);
   width: 16px;
 }
-.stationBriefs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-  margin-bottom: 45px;
-}
 .brief {
   display: flex;
   align-items: center;
   gap: 20px;
+  margin-bottom: 45px;
   padding: 22px;
   border-radius: 18px;
   background: linear-gradient(
@@ -465,14 +460,6 @@ main {
   );
   border: 1px solid var(--rim);
   font-size: 0.9rem;
-}
-.brief:last-child {
-  background: linear-gradient(
-    110deg,
-    color-mix(in srgb, #ff6242 16%, var(--panel)),
-    var(--panel)
-  );
-  color: var(--orange);
 }
 .brief h3 {
   color: var(--ink);
@@ -900,9 +887,6 @@ main {
   .finderHead > .feed,
   .ticket .art {
     display: none;
-  }
-  .stationBriefs {
-    grid-template-columns: 1fr;
   }
   .shortcut a:last-child {
     display: none;

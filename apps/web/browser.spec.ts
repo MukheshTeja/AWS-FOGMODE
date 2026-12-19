@@ -14,7 +14,6 @@ test("protect a connection", async ({ page }) => {
   await expect(page.getByText(/Low risk ·/).first()).toBeVisible();
   await page.getByLabel("Demo event").selectOption("Dense fog");
   await expect(page.getByText(/Critical risk ·/).first()).toBeVisible();
-  await page.screenshot({ path: "../../docs/monitor.png", fullPage: true });
   await button("Switch monitoring").first().click();
   await expect(page.getByText("Monitoring switched").first()).toBeVisible();
   await page.getByRole("link", { name: /unread notifications/i }).click();
@@ -46,7 +45,6 @@ test("responsive screens and keyboard", async ({ page }) => {
       monitor,
       "/train/10101",
       "/weather",
-      "/disruptions",
       "/notifications",
       "/settings",
       "/login",
@@ -63,11 +61,6 @@ test("responsive screens and keyboard", async ({ page }) => {
         )
       )
         failures.push(path + " " + width);
-      if (path === "/" && [1440, 390].includes(width))
-        await page.screenshot({
-          path: "../../docs/home-" + width + ".png",
-          fullPage: true,
-        });
     }
   }
   await page
@@ -78,7 +71,6 @@ test("responsive screens and keyboard", async ({ page }) => {
     page.getByRole("heading", { name: "Station weather" }),
   ).toBeVisible();
   await page.getByLabel("Toggle theme").click();
-  await page.screenshot({ path: "test-results/weather.png", fullPage: true });
   expect(failures).toEqual([]);
 });
 
@@ -168,28 +160,11 @@ test("lookup, animation states and overnight service", async ({ page }) => {
     await route.fulfill({ json });
   });
   const btn = (name: string) => page.getByRole("button", { name, exact: true });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto("/");
   await expect(page).toHaveTitle("Rail Relay · Railway connection protection");
   await expect(
     page.getByRole("link", { name: "Rail Relay", exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Start demo" })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({
-    path: "../../docs/rail-search.png",
-    fullPage: true,
-    animations: "disabled",
-  });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({
-    path: "../../docs/rail-mobile.png",
-    fullPage: true,
-    animations: "disabled",
-  });
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await page.emulateMedia({ reducedMotion: "no-preference" });
   await btn("Track train").click();
   await expect(page.locator(".glider")).toHaveAttribute(
     "data-direction",

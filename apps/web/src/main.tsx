@@ -39,7 +39,6 @@ import { Home, Planner } from "./planner";
 import { Journeys, Command } from "./journeys";
 import {
   WeatherPage,
-  Disruptions,
   Tracker,
   Notifications,
   Account,
@@ -80,7 +79,6 @@ const order = [
   "/train",
   "/what-if",
   "/weather",
-  "/disruptions",
   "/notifications",
   "/settings",
   "/login",
@@ -289,7 +287,6 @@ function App() {
                     <Route path="/train/:id?" element={<Tracker />} />
                     <Route path="/what-if" element={<WhatIf />} />
                     <Route path="/weather" element={<WeatherPage />} />
-                    <Route path="/disruptions" element={<Disruptions />} />
                     <Route path="/notifications" element={<Notifications />} />
                     <Route path="/settings" element={<Settings />} />
                     <Route path="/login" element={<Account />} />
@@ -315,20 +312,6 @@ function App() {
           </AnimatePresence>
         </Reveal>
       </main>
-      <footer className="wrap split">
-        <span>
-          Rail Relay{net.data?.demo && " · Simulated and replayed journeys"} · All
-          times IST
-        </span>
-        <Link to="/disruptions">Service advisories</Link>
-        <a
-          href="https://enquiry.indianrail.gov.in/ntes/"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Check official train status ↗
-        </a>
-      </footer>
       {toast && (
         <div className="toast" role="status">
           {/^(Preferences saved|Simulation updated|Monitoring switched|Update queued|Replay started|Scenario started)$/.test(

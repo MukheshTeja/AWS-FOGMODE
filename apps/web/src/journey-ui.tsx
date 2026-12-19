@@ -367,6 +367,35 @@ function changesOf(option: Option) {
 const keyOf = (option: Option) =>
   option.legs.map((leg) => leg.number + ":" + leg.departure).join("|");
 
+const changeLabel = (count: number) =>
+  count === 0 ? "Direct" : count === 1 ? "1 change" : `${count} changes`;
+
+const arrivalOf = (option: Option) => option.legs[option.legs.length - 1].arrival;
+const journeyMinutes = (option: Option) =>
+  arrivalOf(option) - option.legs[0].departure;
+const tightest = (option: Option) =>
+  Math.min(...changesOf(option).map((change) => change.buffer), Infinity);
+const goodTransferWeather = (option: Option) =>
+  changesOf(option).every(
+    ({ weather }) =>
+      weather?.complete && !weather.adverse && weather.visibilityM >= 1000,
+  );
+
+export function recommendedJourney(options: Option[]) {
+  const score = (option: Option) =>
+    journeyMinutes(option) + 60 * changesOf(option).length;
+  const suitable = options.filter(
+    (option) => goodTransferWeather(option) && tightest(option) >= 30,
+  );
+  suitable.sort(
+    (a, b) =>
+      score(a) - score(b) ||
+      changesOf(a).length - changesOf(b).length ||
+      arrivalOf(a) - arrivalOf(b),
+  );
+  return suitable[0];
+}
+
 /** Label the standout options, each with a one-line reason. */
 export function picks(options: Option[]) {
   const labels = new Map<string, { label: string; reason: string }[]>();
@@ -376,21 +405,14 @@ export function picks(options: Option[]) {
     labels.set(k, [...(labels.get(k) ?? []), { label, reason }]);
   };
   if (options.length < 2) return labels;
-  const span = (o: Option) =>
-    o.legs[o.legs.length - 1].arrival - o.legs[0].departure;
-  const tightest = (o: Option) =>
-    Math.min(...changesOf(o).map((c) => c.buffer), Infinity);
-  const weatherOk = (o: Option) =>
-    changesOf(o).every(
-      (c) =>
-        c.weather?.complete &&
-        !c.weather.adverse &&
-        c.weather.visibilityM >= 1000,
-    );
   const by = <T,>(f: (o: Option) => T, better: (a: T, b: T) => boolean) =>
     options.reduce((best, o) => (better(f(o), f(best)) ? o : best));
-  const fastest = by(span, (a, b) => a < b);
-  add(fastest, "Fastest", duration(span(fastest)) + " from start to finish");
+  const fastest = by(journeyMinutes, (a, b) => a < b);
+  add(
+    fastest,
+    "Fastest",
+    duration(journeyMinutes(fastest)) + " from start to finish",
+  );
   const fewest = by(
     (o) => changesOf(o).length * 1e7 + o.legs[o.legs.length - 1].arrival,
     (a, b) => a < b,
@@ -399,9 +421,9 @@ export function picks(options: Option[]) {
     add(
       fewest,
       "Fewest changes",
-      ["No change needed", "Only one change", "Two changes"][
-        changesOf(fewest).length
-      ],
+      changesOf(fewest).length
+        ? changeLabel(changesOf(fewest).length)
+        : "No change needed",
     );
   const withChange = options.filter((o) => changesOf(o).length);
   if (withChange.length) {
@@ -414,13 +436,13 @@ export function picks(options: Option[]) {
       duration(tightest(roomy)) + " to spare at the tightest change",
     );
   }
-  const reliable = options.find((o) => weatherOk(o) && tightest(o) >= 30);
+  const reliable = withChange.find(
+    (o) => goodTransferWeather(o) && tightest(o) >= 30,
+  );
   add(
     reliable,
     "Most reliable",
-    changesOf(reliable ?? options[0]).length
-      ? "Clear forecast and at least 30 min to spare at every change"
-      : "A direct train, so there is no change to miss",
+    "Good visibility forecast and at least 30 min to spare at every change",
   );
   return labels;
 }
@@ -493,18 +515,19 @@ function JourneyResult({
   const first = option.legs[0],
     last = option.legs[option.legs.length - 1];
   const changes = changesOf(option);
-  const suitableForecasts = changes.every(
-    ({ weather }) =>
-      weather?.complete && !weather.adverse && weather.visibilityM >= 500,
-  );
   return (
     <article
       className="journey-result"
       data-direct={changes.length === 0}
       data-recommended={recommended}
     >
-      {recommended && suitableForecasts && (
-        <span className="best-journey">Recommended</span>
+      {recommended && (
+        <p className="best-journey">
+          <strong>Recommended</strong>{" "}
+          {changes.length === 0
+            ? "Direct train with no change to make"
+            : `${changeLabel(changes.length)} with good visibility and at least 30 min after walking at each transfer`}
+        </p>
       )}
       {labels.length > 0 && (
         <ul className="journey-picks">
@@ -523,7 +546,7 @@ function JourneyResult({
           </h3>
           <small>
             {duration(last.arrival - first.departure)} ·{" "}
-            {["Direct", "1 change", "2 changes"][changes.length]}
+            {changeLabel(changes.length)}
           </small>
         </div>
       </div>
@@ -554,7 +577,7 @@ function JourneyResult({
         </div>
       ))}
       <small className="result-note">
-        Scheduled times · Arrives {stamp(last.arrival * 60)} IST
+        Timetable checked · Arrives {stamp(last.arrival * 60)} IST
       </small>
     </article>
   );
@@ -568,12 +591,19 @@ function SearchResults({
   day: string;
 }) {
   const [filter, setFilter] = useState("all");
+  const recommended = recommendedJourney(result.journeys);
+  const ordered = recommended
+    ? [
+        recommended,
+        ...result.journeys.filter((option) => option !== recommended),
+      ]
+    : result.journeys;
   const groups = [
-    { key: "all", label: "All", options: result.journeys },
-    ...["Direct", "1 change", "2 changes"].map((label, count) => ({
+    { key: "all", label: "All", options: ordered },
+    ...[0, 1, 2, 3].map((count) => ({
       key: String(count),
-      label,
-      options: result.journeys.filter(
+      label: changeLabel(count),
+      options: ordered.filter(
         (option) => changesOf(option).length === count,
       ),
     })),
@@ -615,17 +645,23 @@ function SearchResults({
         )}
       </div>
       <RushNotice rush={result.rush} />
-      {result.limited && result.journeys.length > 0 && (
-        <p className="search-coverage" role="status">
-          The timetable service didn’t answer for every route, so a few options
-          may be missing. These are the trains we could confirm.
+      {result.journeys.length > 0 && (
+        <p className="search-coverage">
+          Every leg below has a matching timetable. Check seat availability
+          separately for each train.
         </p>
       )}
-      {active.options.map((option, index) => (
+      {result.limited && result.journeys.length > 0 && (
+        <p className="search-coverage" role="status">
+          The timetable service didn’t answer for every route, so some options
+          may be missing.
+        </p>
+      )}
+      {active.options.map((option) => (
         <JourneyResult
           key={keyOf(option)}
           option={option}
-          recommended={index === 0}
+          recommended={option === recommended}
           labels={labels.get(keyOf(option))}
         />
       ))}
@@ -633,7 +669,7 @@ function SearchResults({
         <p className="search-coverage">
           {result.limited
             ? "The timetable service didn’t answer for some routes. Wait a minute, then search again."
-            : "We checked direct trains and routes with up to two changes. Try another date, or a bigger nearby station."}
+            : "No complete itinerary came back from the direct and connecting routes checked, including routes with up to four trains. Try another date or a nearby junction."}
         </p>
       )}
     </>
@@ -872,7 +908,9 @@ export function LivePlanner() {
             <div className="travel-empty" role="status">
               <CalendarClock />
               <h2>Checking your journey</h2>
-              <p>Looking up trains and matching transfer times.</p>
+              <p>
+                Checking direct trains and connections with up to four trains.
+              </p>
             </div>
           )}
           {!result.isFetching && result.error && (
