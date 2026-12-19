@@ -52,6 +52,21 @@ Branch **thanay** started at 7e9e980. The [master prompt](master%20prompt.md) is
 - [x] Section 17. The Weather page now has an interactive OpenFreeMap basemap with visibility markers for the selected hour. Clicking a marker selects that station in the forecast panel. Verified real map tiles, station selection, and the phone layout in Edge. [Map](apps/web/src/fogmap.tsx)
 - [x] Section 31. The production build, 45 backend tests and 9 frontend unit tests passed. Routing tests cover a change after midnight, a route with two changes, and partial forecasts. Verified the Surat → Silchar result in a phone-sized Edge viewport. Changes were verified locally.
 
+## Features from the audit, UI pass and fixes (2026-12-19)
+
+- [x] Sections 8–10. Fixed "Couldn't verify a journey" for remote destinations. The planner now pairs feeder stations from both ends, so Surat → Sairang on 22/12/2026 returns 4 routes, for example 12925 to New Delhi, 20504 to Guwahati, then 15609 to Sairang. Provider limits raised to 24 per minute and 150 per hour, so searches use more API credits. [Routing](backend/fog/provider.py)
+- [x] Sections 13–16. Chance of making each change from a seeded Monte Carlo run, with a likely range. Missing live data gives Unknown. [chance.py](backend/fog/chance.py)
+- [x] Section 21. What-if simulator at /what-if that works without signing in. Pick two times, then try delays, fog, platforms and report freshness, and compare "As planned" with "With your changes". Linked from the Account page and after a connection check. [whatif.tsx](apps/web/src/whatif.tsx) · [whatif.py](backend/fog/whatif.py)
+- [x] Sections 20 and 35. Watch a live connection from the connection check. It is re-checked every 15 minutes, with alerts for risk changes, moved margins and stopped updates. Alerts appear in My journeys, Notifications and as optional browser pop-ups. [trips.tsx](apps/web/src/trips.tsx) · [notify.ts](apps/web/src/notify.ts)
+- [x] Sections 17–18. Station weather adds humidity, dew point, wind, rain and cloud, a fog hint from the dew-point gap and wind, and a temperature chart. Weather defaults to major Indian stations plus the user's searched and booked stations. [places.py](backend/fog/places.py)
+- [x] Sections 11–12 and 22. The train tracker flags cancelled, diverted, rescheduled and stale reports. It shows expected delay ranges at later stops and a delay chart. These estimates come from a simple statistical rule, because there is no data to train a model. [eta.py](backend/fog/eta.py)
+- [x] Section 10. Live results are labelled Fastest, Fewest changes, Best buffer and Most reliable, each with a reason. Festival and holiday rush warnings come from published 2027 calendars, and Eid dates are tentative. [festivals.py](backend/fog/festivals.py)
+- [x] Section 14. Estimated platform walks now depend on station size (about 22, 17 or 11 min) instead of a flat 25 min, with a note explaining the estimate.
+- [x] Section 28. New endpoints: `GET /api/journeys/{id}/risk`, `/alternatives`, `/api/weather/routes/{id}`, `/api/trips`, `/api/notifications` and `/api/festivals`, plus `POST /api/what-if`.
+- [x] Sections 3–7 and 26–27. UI polish on every page. Glass navbar that stays put on laptop and follows on phone. Phone tab bar with Journeys, directional page transitions that no longer shift the tab bar, separated journey cards and empty states. Transfer preferences show only when signed in. Checked at 1440 and 390 pixels with no errors or sideways scrolling.
+- [x] Section 31. 63 backend tests and 11 frontend unit tests pass. New tests cover the what-if simulator (including a change after midnight and a cancellation), the chance model, festivals, delay estimates, stale and cancelled reports, the fog hint, the new endpoints and the labelled picks. Ruff and tsc are clean.
+- [ ] GTFS-RT is not possible because there is no live Indian feed. There is still no trained delay model.
+
 ## Remaining
 
 - [ ] Sections 2, 24–25 and 33–34. Deploy and verify the AWS stack and Amplify frontend after AWS account verification. No deployment, Cognito sign-in, TrainDay query or SNS receipt verified in AWS. Enable RunSchedule so replays and weather events advance in the cloud (one step per minute there).
