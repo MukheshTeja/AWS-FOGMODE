@@ -1,14 +1,37 @@
-# Rail Relay
+<p align="center">
+  <img src="apps/web/public/app-192.png" width="84" height="84" alt="Rail Relay train logo">
+</p>
 
-Rail Relay is a railway journey planner and installable web app for passengers in India. It finds trains between two stations, checks whether each platform change leaves enough walking time, and shows forecast visibility during each transfer. If you already have two tickets, you can check the connection and, with a local railway provider, watch it for changes.
+<h1 align="center">Rail Relay</h1>
 
-[Run locally](#run-locally) · [How routing works](#how-routing-works) · [Architecture](#architecture) · [API reference](#api-reference) · [AWS deployment](#aws-deployment) · [Verification](#verification)
+<p align="center"><strong>Railway journey planning and connection checks for India</strong></p>
+
+<p align="center">
+  <img alt="React" src="https://img.shields.io/badge/React-23594c?style=flat-square&amp;logo=react&amp;logoColor=f0f3e4">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-23594c?style=flat-square&amp;logo=typescript&amp;logoColor=f0f3e4">
+  <img alt="Vite" src="https://img.shields.io/badge/Vite-23594c?style=flat-square&amp;logo=vite&amp;logoColor=f0f3e4">
+  <img alt="Tailwind CSS" src="https://img.shields.io/badge/Tailwind%20CSS-23594c?style=flat-square&amp;logo=tailwindcss&amp;logoColor=f0f3e4">
+  <img alt="Python" src="https://img.shields.io/badge/Python-23594c?style=flat-square&amp;logo=python&amp;logoColor=f0f3e4">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-23594c?style=flat-square&amp;logo=fastapi&amp;logoColor=f0f3e4">
+  <img alt="SQLite" src="https://img.shields.io/badge/SQLite-23594c?style=flat-square&amp;logo=sqlite&amp;logoColor=f0f3e4">
+</p>
+
+<p align="center">
+  <a href="#run-locally">Run locally</a> ·
+  <a href="#how-routing-works">Routing</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#api-reference">API</a> ·
+  <a href="#aws-deployment">Deploy on AWS</a> ·
+  <a href="#verification">Tests</a>
+</p>
+
+Rail Relay is an installable web app that finds journeys with up to four trains. It calculates how much time is left after walking between platforms and shows forecast visibility at each change. If you already have two tickets, you can check the connection and, with a local railway provider, watch it for changes.
 
 ## What you can do
 
 | Feature | What Rail Relay shows |
 | --- | --- |
-| Plan a journey | Dated direct services and connecting itineraries with up to four trains. Each result lists every train, station, leg time, and transfer. |
+| Plan a journey | Compare scheduled direct trains and connecting itineraries. See every leg, boarding and arrival station, and transfer. |
 | Compare options | Travel duration, number of changes, time left after walking, and visibility at each transfer. A Recommended label identifies one suitable itinerary when the evidence supports it. |
 | Track a train | Scheduled stops, running reports, delays, service changes, route visibility, fares, and seat availability. Coverage depends on the railway provider. |
 | Check a booked connection | Scheduled and live margins for two trains at a shared station. A live margin requires a recent, consistent report for both trains. |
@@ -76,17 +99,30 @@ The connection margin is onward departure minus inbound arrival minus walking ti
 
 The React and TypeScript frontend talks to FastAPI. Local development and the AWS template share the request handlers, simulation engine, and data models.
 
-```text
-Local   Browser -> Vite proxy -> FastAPI -> SQLite
-                                  |
-                                  +-> irctc.dev and Open-Meteo
+```mermaid
+flowchart LR
+    subgraph Local["Local development"]
+        direction TB
+        LocalWeb["React web app"] --> Proxy["Vite proxy"] --> LocalAPI["FastAPI"]
+        LocalAPI --> SQLite[("SQLite")]
+        LocalAPI --> Providers["irctc.dev and Open-Meteo"]
+    end
 
-AWS     Browser -> Amplify Hosting
-        Browser -> API Gateway -> FastAPI Lambda -> DynamoDB
-        Browser -> Cognito for account sign-in
-        API / Scheduler -> EventBridge -> Worker Lambda -> DynamoDB
-                                              +-> optional SNS email
-                                              +-> private simulation archive
+    subgraph AWS["AWS demo deployment"]
+        direction TB
+        Web["Browser or installed web app"] --> Amplify["Amplify Hosting"]
+        Web --> Cognito["Amazon Cognito"]
+        Web --> Gateway["API Gateway"] --> API["FastAPI Lambda"]
+        API --> DynamoDB[("DynamoDB")]
+        API --> Bus["EventBridge bus"] --> Worker["Worker Lambda"]
+        Scheduler["EventBridge Scheduler"] --> Worker
+        Worker --> DynamoDB
+        Worker --> Archive["Private S3 archive"]
+        Worker -.-> SNS["Optional SNS email"]
+    end
+
+    classDef client fill:#dceac6,color:#1d3a30,stroke:#5b7a64
+    class LocalWeb,Web client
 ```
 
 | Layer | Responsibility |

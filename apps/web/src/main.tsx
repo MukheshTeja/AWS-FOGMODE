@@ -21,7 +21,6 @@ import {
   X,
   UserRound,
   Radio,
-  Search,
   Home as HomeIcon,
   Route as RouteIcon,
   TrainFront,
@@ -49,7 +48,7 @@ import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import "./express.css";
 import "./travel.css";
-import { QuickSearch, DrawCheck, Reveal, wipeTheme } from "./interactions";
+import { DrawCheck, Reveal, wipeTheme } from "./interactions";
 import { LiveHome, LivePlanner } from "./journey-ui";
 import { WhatIf } from "./whatif";
 import { useAlertPopups } from "./notify";
@@ -121,20 +120,13 @@ function App() {
     retry: false,
   });
   const [light, setLight] = useState(localStorage.theme !== "night"),
-    [searchOpen, setSearchOpen] = useState(false),
     [busy, setBusy] = useState(false),
     [toast, notify] = useState("");
-  const searchButton = useRef<HTMLButtonElement>(null);
-  function closeSearch() {
-    setSearchOpen(false);
-    searchButton.current?.focus();
-  }
   useLayoutEffect(() => {
     document.documentElement.classList.toggle("day", light);
     localStorage.theme = light ? "day" : "night";
   }, [light]);
   useEffect(() => {
-    setSearchOpen(false);
     window.scrollTo(0, 0);
   }, [pathname]);
   useEffect(() => {
@@ -176,19 +168,6 @@ function App() {
           </GlassNavigation>
           <div className="tools glass-controls">
             <button
-              ref={searchButton}
-              aria-label="Search trains"
-              aria-expanded={searchOpen}
-              aria-controls={searchOpen ? "quick-train-search" : undefined}
-              onClick={() => setSearchOpen((value) => !value)}
-            >
-              <GlassGlyph
-                active={searchOpen}
-                idle={<Search />}
-                selected={<X />}
-              />
-            </button>
-            <button
               aria-label="Toggle theme"
               aria-pressed={!light}
               onClick={(e) => {
@@ -217,12 +196,6 @@ function App() {
             </NavLink>
           </div>
         </div>
-        {searchOpen && (
-          <QuickSearch
-            demo={!!net.data?.demo && !net.data.live}
-            onClose={closeSearch}
-          />
-        )}
       </header>
       <GlassNavigation links={phoneLinks} phone />
       <main id="main">
