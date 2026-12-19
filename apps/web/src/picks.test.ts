@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { picks } from "./journey-ui";
+import { picks, recommendedJourney } from "./journey-ui";
 
 const leg = (number: string, departure: number, arrival: number) =>
   ({ number, departure, arrival }) as never;
@@ -44,5 +44,29 @@ describe("picks", () => {
 
   it("labels nothing for a single option", () => {
     expect(picks([{ legs: [leg("1", 0, 10)], transfer: null }]).size).toBe(0);
+  });
+});
+
+describe("recommended journey", () => {
+  const direct = { legs: [leg("1", 0, 470)], transfer: null };
+  const connection = (arrival: number, buffer: number, clear = true) => ({
+    legs: [leg("2", 0, 170), leg("3", 170 + buffer + 10, arrival)],
+    transfer: change(buffer, clear),
+  });
+
+  it("prefers a competitive direct train and a much faster suitable connection", () => {
+    const comparable = connection(420, 45);
+    const faster = connection(360, 45);
+    expect(recommendedJourney([comparable, direct])).toBe(direct);
+    expect(recommendedJourney([direct, faster])).toBe(faster);
+    expect(recommendedJourney([direct])).toBe(direct);
+  });
+
+  it("does not recommend a fast route with a tight transfer or missing forecasts", () => {
+    const tight = connection(290, 20);
+    const noForecast = connection(300, 45, false);
+    const suitable = connection(400, 45);
+    expect(recommendedJourney([tight, noForecast, suitable])).toBe(suitable);
+    expect(recommendedJourney([tight, noForecast])).toBeUndefined();
   });
 });

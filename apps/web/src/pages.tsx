@@ -8,8 +8,6 @@ import {
 } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowRight,
-  ArrowUpRight,
   FlaskConical,
   Bell,
   BellRing,
@@ -17,8 +15,6 @@ import {
   CloudFog,
   Gavel,
   LogOut,
-  TrainFront,
-  TriangleAlert,
   UserRound,
 } from "lucide-react";
 import {
@@ -26,17 +22,15 @@ import {
   authenticate,
   getHealth,
   signOut,
-  clock,
   stamp,
   useApp,
-  useNetwork,
   useStationWeather,
   type Train,
 } from "./data";
 import { MapView, Timeline } from "./visual";
 import { Preferences } from "./planner";
 import { RailDesk, RailUnavailable } from "./rail";
-import { Glide, Action, Reveal, Art } from "./interactions";
+import { Glide, Action, Reveal } from "./interactions";
 import { DateField, formatDate } from "./date-field";
 import { bandLabel, fogColor, visibilityBand } from "./fog-forecast";
 import { useBrowserAlerts } from "./notify";
@@ -526,178 +520,6 @@ export function WeatherPage() {
               </p>
             )}
           </section>
-        </aside>
-      </div>
-    </div>
-  );
-}
-export function Disruptions() {
-  const { net } = useApp();
-  if (net.demo) return <DemoDisruptions />;
-  const sources = [
-    {
-      href: "https://enquiry.indianrail.gov.in/ntes/",
-      icon: TrainFront,
-      title: "Railway updates on NTES",
-      note: "Cancellations, diversions and running status from Indian Railways",
-    },
-    {
-      href: "https://mausam.imd.gov.in/",
-      icon: TriangleAlert,
-      title: "IMD weather warnings",
-      note: "Official fog and cold-wave warnings by district",
-    },
-  ];
-  return (
-    <div className="wrap page advisories">
-      <header className="travel-heading">
-        <h1>Service advisories</h1>
-        <p>
-          A verified disruption feed isn't available yet. Check these official
-          sources before you travel.
-        </p>
-      </header>
-      <ul className="advisory-list">
-        {sources.map(({ href, icon: Icon, title, note }) => (
-          <li key={href}>
-            <a
-              className="advisory-row panel"
-              href={href}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <span className="advisory-icon" aria-hidden="true">
-                <Icon size={20} strokeWidth={1.75} />
-              </span>
-              <span>
-                <strong>{title}</strong>
-                <small>{note}</small>
-              </span>
-              <ArrowUpRight size={18} aria-hidden="true" />
-            </a>
-          </li>
-        ))}
-        <li>
-          <Link className="advisory-row panel" to="/weather">
-            <span className="advisory-icon" aria-hidden="true">
-              <CloudFog size={20} strokeWidth={1.75} />
-            </span>
-            <span>
-              <strong>Station visibility forecasts</strong>
-              <small>Hourly visibility at major stations and yours</small>
-            </span>
-            <ArrowRight size={18} aria-hidden="true" />
-          </Link>
-        </li>
-      </ul>
-    </div>
-  );
-}
-
-function DemoDisruptions() {
-  const { net, state } = useApp();
-  const [severity, set] = useState("All"),
-    [station, filter] = useState(""),
-    [category, select] = useState("All"),
-    [date, pick] = useState(net.day);
-  const network = useNetwork(date);
-  const events = (network.data?.events || []).filter(
-    (e) =>
-      (category === "All" || e.category === category) &&
-      (severity === "All" || e.severity === severity) &&
-      (net.stations[e.code].name + e.code)
-        .toLowerCase()
-        .includes(station.toLowerCase()),
-  );
-  return (
-    <div className="wrap page">
-      <h1 className="artTitle">
-        <Art kind="alert" />
-        Disruption center
-      </h1>
-      <div className="panel">
-        <div className="fields">
-          <label>
-            Station
-            <input
-              value={station}
-              placeholder="Name or code"
-              onChange={(e) => filter(e.target.value)}
-            />
-          </label>
-          <DateField
-            label="Day"
-            value={date}
-            onChange={(e) => pick(e.target.value)}
-          />
-          <label>
-            Severity
-            <select value={severity} onChange={(e) => set(e.target.value)}>
-              {["All", "Low", "Moderate", "High"].map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Category
-            <select value={category} onChange={(e) => select(e.target.value)}>
-              {["All", "Weather", "Maintenance"].map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </div>
-      <div className="columns">
-        <div className="panel">
-          <h2>Station notices</h2>
-          {!events.length && (
-            <p>{network.error?.message || "No matching notices"}</p>
-          )}
-          {events.map((e) => (
-            <div key={e.title} className="alt">
-              <strong className={e.severity}>
-                {e.severity} · {e.category}
-              </strong>
-              <h3>{e.title}</h3>
-              <p>
-                {e.code} · {clock(e.start)} – {clock(e.end)} ·{" "}
-                {e.end < Date.now() / 60000
-                  ? "Resolved"
-                  : e.start > Date.now() / 60000
-                    ? "Upcoming"
-                    : "Active"}
-              </p>
-              {state.journeys
-                .filter((j) =>
-                  j.route.legs.some((l) =>
-                    l.stops.some(
-                      (s) =>
-                        s.code === e.code &&
-                        (s.eta ?? s.scheduled) >= e.start &&
-                        (s.eta ?? s.scheduled) <= e.end,
-                    ),
-                  ),
-                )
-                .map((j) => (
-                  <Link key={j.id} to={"/journeys/" + j.id}>
-                    Affected journey · {j.query.origin} →{" "}
-                    {j.query.destination}{" "}
-                  </Link>
-                ))}
-            </div>
-          ))}
-          <small>
-            Demo notices · {network.data && stamp(network.data.updated)}
-          </small>
-        </div>
-        <aside className="panel">
-          <MapView
-            codes={Object.keys(net.stations)}
-            hour={8}
-            highlight={events.map((e) => e.code)}
-          />
-          <p>Orange markers indicate matching notices.</p>
         </aside>
       </div>
     </div>

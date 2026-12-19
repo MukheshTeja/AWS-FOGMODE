@@ -1,6 +1,6 @@
 # AWS deployment runbook
 
-**Status** — The template passed cfn-lint locally. No AWS resources were deployed. The host had no AWS CLI, SAM CLI or configured profile. The EventBridge and SNS calls were tested using in-process doubles. There is no verified public URL or delivered email.
+The template passes local `cfn-lint` validation. An AWS CLI profile can verify account access independently of deployment. EventBridge and SNS were tested with local doubles, and this repository has no verified public deployment URL or delivered cloud email.
 
 ## Design
 
@@ -32,7 +32,9 @@ flowchart LR
   Worker --> CloudWatch
 ```
 
-The browser signs in to Cognito directly and sends the access token; the API validates it with GetUser. Guests and the one-click judge demo use short local sessions. Scripted scenarios and replays send each step as a TrainStatusUpdated event, so they exercise the full pipeline; with RunSchedule enabled, steps advance once a minute. The worker handles both scheduled ticks and train events. Only ticks publish new events. A sparse Due index identifies up to 50 active workspaces per sweep. Manual updates are immediate locally, asynchronous through the bus on AWS. Each carries a journey version. DynamoDB stores serialized workspaces with conditional revisions, not an unbounded row per observation. The API recalculates detailed results on read. Seven-day log and queue retention and a 14-day lifecycle on parameter-only simulation archives bound storage. The model is entirely deterministic. See [SAM ScheduleV2](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-property-function-schedulev2.html).
+The browser signs in to Cognito and sends an access token that the API validates with GetUser. Guests and the one-click judge demo use temporary application sessions. Scripted updates carry a journey version and use TrainStatusUpdated events. With RunSchedule enabled, the worker checks due demo work once a minute. A sparse Due index identifies up to 50 active workspaces per sweep.
+
+Manual demo updates run immediately locally and asynchronously through EventBridge on AWS. DynamoDB stores serialized workspaces with conditional revisions. The API recalculates detailed results on read. Logs and failure messages expire after seven days. Parameter-only simulation archives expire after 14 days. [SAM ScheduleV2](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-property-function-schedulev2.html)
 
 ## Preflight and deploy
 

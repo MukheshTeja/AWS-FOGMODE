@@ -135,6 +135,82 @@ def test_live_journey_finds_two_changes_automatically(monkeypatch):
     )
 
 
+def test_live_journey_finds_four_trains_across_two_days(monkeypatch):
+    day = datetime.now(IST).date() + timedelta(days=1)
+    next_day = day + timedelta(days=1)
+    boards = {
+        "TEK": ("TEK", "CTC"),
+        "CTC": ("CTC", "SC"),
+        "VSG": ("SC", "VSG"),
+        "MAO": ("VSG", "MAO"),
+    }
+    timetable = {
+        ("TEK", "CTC", day): [("90001", "20:00", "23:30")],
+        ("CTC", "SC", next_day): [("90002", "00:30", "04:30")],
+        ("SC", "VSG", next_day): [
+            ("90009", "04:40", "10:30"),
+            ("90003", "05:45", "11:45"),
+        ],
+        ("VSG", "MAO", next_day): [("90004", "13:00", "13:55")],
+    }
+    lookups = []
+
+    def board(code, _day):
+        lookups.append(code)
+        if code not in boards:
+            return []
+        start, end = boards[code]
+        return [
+            p.BoardTrain(
+                **{"from": start, "to": end},
+                departure="05:00",
+                arrival="12:00",
+            )
+        ]
+
+    def between(origin, destination, boarding):
+        lookups.append((origin, destination, boarding))
+        return [
+            p.Match(
+                trainNo=number,
+                trainName=number,
+                fromStation=origin,
+                toStation=destination,
+                departure=departure,
+                arrival=arrival,
+                fromStationDayOffset=0,
+                toStationDayOffset=0,
+            )
+            for number, departure, arrival in timetable.get(
+                (origin, destination, boarding), []
+            )
+        ]
+
+    monkeypatch.setattr(p, "train_board", board)
+    monkeypatch.setattr(p, "between", between)
+    monkeypatch.setattr(p, "interchange_forecast", lambda *_: None)
+    result = p.journey_search(
+        p.JourneySearch(origin="TEK", destination="MAO", day=day)
+    )
+    assert len(lookups) <= p.MAX_ROUTE_LOOKUPS
+    assert len(lookups) == len(set(lookups))
+    assert result["limited"] is False
+    assert len(result["journeys"]) == 1
+    journey = result["journeys"][0]
+    assert [leg["number"] for leg in journey["legs"]] == [
+        "90001",
+        "90002",
+        "90003",
+        "90004",
+    ]
+    assert [change["station"] for change in journey["transfers"]] == [
+        "CTC",
+        "SC",
+        "VSG",
+    ]
+    assert journey["legs"][-1]["startDay"] == next_day
+
+
 @pytest.fixture()
 def local(monkeypatch, tmp_path):
     monkeypatch.setenv("RAIL_RELAY_DB", str(tmp_path / "rail.db"))

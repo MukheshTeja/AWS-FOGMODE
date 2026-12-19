@@ -469,35 +469,21 @@ export function Home() {
             </p>
           </section>
         )}
-        <div className="stationBriefs">
-          <Link className="brief" to="/weather">
-            <Art kind="fog" />
-            <div>
-              <small>
-                Kanpur Central at 07:00
-                {weather?.source === "Sample" && " · Sample"}
-              </small>
-              <h3>
-                {weather
-                  ? weather.condition + " · " + weather.visibility + " m"
-                  : "Forecast unavailable"}
-              </h3>
-              Check visibility <ArrowRight />
-            </div>
-          </Link>
-          <Link className="brief" to="/disruptions">
-            <Art kind="alert" />
-            <div>
-              <small>
-                {net.demo
-                  ? "Demo · Station notices"
-                  : "Railway and weather advisories"}
-              </small>
-              <h3>{net.events[0]?.title || "Check official updates"}</h3>View
-              disruptions <ArrowRight />
-            </div>
-          </Link>
-        </div>
+        <Link className="brief" to="/weather">
+          <Art kind="fog" />
+          <div>
+            <small>
+              Kanpur Central at 07:00
+              {weather?.source === "Sample" && " · Sample"}
+            </small>
+            <h3>
+              {weather
+                ? weather.condition + " · " + weather.visibility + " m"
+                : "Forecast unavailable"}
+            </h3>
+            Check visibility <ArrowRight />
+          </div>
+        </Link>
       </div>
     </>
   );

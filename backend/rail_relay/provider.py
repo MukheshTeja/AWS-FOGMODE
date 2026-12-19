@@ -657,6 +657,8 @@ NORTHEAST_BRANCH = frozenset({"SCL", "AGTL", "BPB", "DMR", "KXJ", "JRBM", "SBRM"
 WEST_NORTHEAST_INTERCHANGES = ("BZA", "PRYJ", "DNR", "NJP", "GHY", "LMG", "BPB")
 TRANSFER_WAIT = 12 * 60
 TRANSFER_RESERVE = 15
+MAX_ROUTE_LOOKUPS = 20
+MAX_FORECAST_TIMETABLES = 4
 
 
 def corridor_changes(origin, destination):
@@ -692,42 +694,54 @@ def train_board(code, day):
     return board.trains
 
 
-def feeder_pairs(q, origin_board, destination_board, board_at):
-    """Two-change hints for a sparsely served station.
-
-    Trains into the destination start at a few feeder stations. Trains into a
-    feeder start at stations the origin's own trains reach. Each pair is still
-    checked leg by leg against dated timetables.
-    """
-    reachable = {
-        t.destination for t in origin_board if minutes_of_day(t.departure) is not None
-    }
-    feeders = Counter(
-        t.origin
-        for t in destination_board
-        if minutes_of_day(t.arrival) is not None
-        and t.origin not in (q.origin, q.destination)
+def board_connections(board, *, outbound):
+    return Counter(
+        train.destination if outbound else train.origin
+        for train in board
+        if minutes_of_day(train.departure if outbound else train.arrival) is not None
     )
+
+
+def feeder_paths(q, origin_board, destination_board, board_at):
+    """Use timetable endpoints as hints for routes with two or three changes."""
+    endpoints = {q.origin, q.destination}
+    departure_hubs = board_connections(origin_board, outbound=True)
+    arrival_hubs = board_connections(destination_board, outbound=False)
+    for code in endpoints:
+        departure_hubs.pop(code, None)
+        arrival_hubs.pop(code, None)
+    if not departure_hubs or not arrival_hubs:
+        return []
+
+    outbound = {
+        first: board_connections(board_at(first), outbound=True)
+        for first, _ in departure_hubs.most_common(2)
+    }
     pairs = []
-    for feeder, _ in feeders.most_common(2):
-        into = Counter(
-            t.origin
-            for t in board_at(feeder)
-            if minutes_of_day(t.arrival) is not None
-            and t.origin in reachable
-            and t.origin not in (q.origin, q.destination, feeder)
+    triples = []
+    for last, _ in arrival_hubs.most_common(2):
+        inbound = board_connections(board_at(last), outbound=False)
+        pairs.extend(
+            (first, last)
+            for first, _ in inbound.most_common()
+            if first in departure_hubs and first != last
         )
-        pairs.extend((first, feeder) for first, _ in into.most_common(3))
-    return pairs
+        for first, onward in outbound.items():
+            if first == last:
+                continue
+            middle = (onward.keys() & inbound.keys()) - endpoints - {first, last}
+            triples.extend(
+                (first, via, last)
+                for via in sorted(
+                    middle, key=lambda via: (-min(onward[via], inbound[via]), via)
+                )[:2]
+            )
+    return pairs[:1] + triples + pairs[1:]
 
 
 def possible_changes(q, origin_board, destination_board):
-    outbound = Counter(
-        t.destination for t in origin_board if minutes_of_day(t.departure) is not None
-    )
-    inbound = Counter(
-        t.origin for t in destination_board if minutes_of_day(t.arrival) is not None
-    )
+    outbound = board_connections(origin_board, outbound=True)
+    inbound = board_connections(destination_board, outbound=False)
     common = sorted(
         outbound.keys() & inbound.keys(),
         key=lambda code: (-min(outbound[code], inbound[code]), code),
@@ -895,7 +909,7 @@ def journey_priority(option):
 
 @router.post("/journeys")
 def journey_search(q: JourneySearch):
-    """Compare dated direct services and a bounded set of same-station changes."""
+    """Compare dated services with up to three same-station changes."""
     current = datetime.now(IST)
     now_minute = int(current.timestamp() // 60)
     if not 0 <= (q.day - current.date()).days <= 120:
@@ -903,24 +917,40 @@ def journey_search(q: JourneySearch):
     if q.origin == q.destination or q.via in (q.origin, q.destination):
         raise HTTPException(422, "Choose different stations for each stop.")
 
-    limited = False
     errors = []
+    blocked = False
+    remaining = MAX_ROUTE_LOOKUPS
+    segments = {}
+    boards = {}
+    interchanges = {}
 
-    def optional(fetch_data, *args):
-        nonlocal limited
+    def lookup(fetch_data, *args):
+        nonlocal blocked, remaining
+        if blocked or remaining <= 0:
+            return []
+        remaining -= 1
         try:
             return fetch_data(*args)
         except HTTPException as error:
             if error.status_code != 404:
-                limited = True
                 errors.append(error)
+                blocked = error.status_code in (429, 503)
             return []
 
     def legs_at(origin, destination, day):
-        return optional(scheduled_legs, origin, destination, day)
+        segment = (origin, destination, day)
+        if segment not in segments and not blocked and remaining > 0:
+            for code in (origin, destination):
+                if code not in (q.origin, q.destination):
+                    interchanges[code] = None
+            segments[segment] = lookup(scheduled_legs, *segment)
+        return segments.get(segment, [])
 
-    interchanges = {}
-    corridor = corridor_changes(q.origin, q.destination) if not q.via else []
+    def board_at(code):
+        if code not in boards:
+            boards[code] = lookup(train_board, code, q.day)
+        return boards[code]
+
     if q.via:
         paths = [(q.via,)]
         direct = []
@@ -930,56 +960,25 @@ def journey_search(q: JourneySearch):
             for leg in legs_at(q.origin, q.destination, q.day)
             if leg["departure"] >= now_minute
         ]
-        extra = []
-        if corridor:
-            candidates = corridor
-        else:
-            origin_board = optional(train_board, q.origin, q.day)
-            destination_board = optional(train_board, q.destination, q.day)
-            candidates = possible_changes(q, origin_board, destination_board)
-            reachable = {t.destination for t in origin_board}
-            fed = {t.origin for t in destination_board}
-            # No station is both reached from the origin and a start for the
-            # destination's trains, so a single change is unlikely: look one
-            # station further back from the destination.
-            if not (reachable & fed) and destination_board and origin_board:
-                extra = feeder_pairs(
-                    q,
-                    origin_board,
-                    destination_board,
-                    lambda code: optional(train_board, code, q.day),
-                )
+        origin_board = board_at(q.origin)
+        destination_board = board_at(q.destination)
+        corridor = corridor_changes(q.origin, q.destination)
+        candidates = list(
+            dict.fromkeys(
+                [*corridor, *possible_changes(q, origin_board, destination_board)]
+            )
+        )
         paths = change_paths(candidates, corridor=bool(corridor))
-        if extra:
-            singles = [path for path in paths if len(path) == 1]
-            paths = singles[:3] + extra + [p for p in paths if p not in singles[:3]]
-
-    # Bound the automatic search separately from the provider's process-wide
-    # quota, leaving room to locate unprofiled weather stations.
-    remaining = 6 if q.via or not extra else 12
-    segments = {}
-
-    def bounded_legs(origin, destination, day):
-        nonlocal remaining
-        segment = (origin, destination, day)
-        if segment not in segments:
-            if remaining <= 0 or any(error.status_code == 429 for error in errors):
-                return []
-            remaining -= 1
-            if origin not in (q.origin, q.destination):
-                interchanges[origin] = None
-            if destination not in (q.origin, q.destination):
-                interchanges[destination] = None
-            segments[segment] = legs_at(*segment)
-        return segments[segment]
+        feeders = feeder_paths(q, origin_board, destination_board, board_at)
+        paths = list(dict.fromkeys([*paths[:1], *feeders, *paths[1:]]))
 
     connections = []
     for path in paths:
-        if any(error.status_code == 429 for error in errors):
+        if blocked:
             break
         connections.extend(
             options_through(
-                q, path, now_minute, bounded_legs, maximum_days=4 if q.via else 2
+                q, path, now_minute, legs_at, maximum_days=4 if q.via else 2
             )
         )
     if (
@@ -990,30 +989,40 @@ def journey_search(q: JourneySearch):
         raise errors[0]
 
     forecasts = {}
+    forecast_lookups = 0
     for option in connections:
         for index, change in enumerate(option["transfers"]):
             via = change["station"]
             inbound, outbound = option["legs"][index : index + 2]
             if via not in forecasts:
-                forecasts[via] = interchange_forecast(via, inbound)
+                if via in stations:
+                    forecasts[via] = interchange_forecast(via, inbound)
+                elif not blocked and forecast_lookups < MAX_FORECAST_TIMETABLES:
+                    forecast_lookups += 1
+                    forecasts[via] = interchange_forecast(via, inbound)
+                else:
+                    forecasts[via] = None
             change["weather"] = interchange_weather(
                 forecasts[via], inbound["arrival"], outbound["departure"]
             )
 
-    ranked = (
-        sorted(direct, key=journey_priority)[:8]
-        + sorted(connections, key=journey_priority)[:8]
-    )
     unique = {}
-    for option in sorted(ranked, key=journey_priority):
+    for option in sorted([*direct, *connections], key=journey_priority):
         identity = tuple((leg["number"], leg["departure"]) for leg in option["legs"])
         unique.setdefault(
             identity, {**option, "transfer": next(iter(option["transfers"]), None)}
         )
+    per_length = Counter()
+    journeys = []
+    for option in unique.values():
+        train_count = len(option["legs"])
+        if per_length[train_count] < (8 if train_count == 1 else 4):
+            journeys.append(option)
+            per_length[train_count] += 1
     return {
-        "journeys": list(unique.values()),
+        "journeys": journeys,
         "checkedInterchanges": list(interchanges),
-        "limited": limited,
+        "limited": bool(errors),
         "rush": festivals.around(q.day),
     }
 

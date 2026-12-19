@@ -583,15 +583,9 @@ select {
   gap: 10px;
   color: var(--good);
 }
-.demo p,
-footer,
-footer a {
+.demo p {
   font-size: 0.89rem;
   color: var(--soft);
-}
-footer {
-  padding: 26px 0;
-  border-top: 1px solid var(--edge);
 }
 .mode {
   padding-top: 24px;
