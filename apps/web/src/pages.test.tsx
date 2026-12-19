@@ -8,11 +8,14 @@ function live(net: Network): Network {
   const weather = Object.fromEntries(
     Object.entries(net.weather).map(([code, hours]) => [
       code,
-      hours.map((w): Weather => ({
-        ...w,
-        visibility: 180,
-        source: "Open-Meteo",
-      })),
+      hours.map(
+        (w): Weather | null =>
+          w && {
+            ...w,
+            visibility: 180,
+            source: "Open-Meteo",
+          },
+      ),
     ]),
   );
   return { ...net, weather, weatherSource: "Open-Meteo", weatherUpdated: 1 };

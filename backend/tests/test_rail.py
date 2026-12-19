@@ -11,6 +11,130 @@ from backend.fog import provider as p
 from backend.fog.engine import IST
 
 
+def test_live_journey_requires_walking_time_and_uses_boarding_date(monkeypatch):
+    day = datetime.now(IST).date() + timedelta(days=1)
+    next_day = day + timedelta(days=1)
+    calls = []
+
+    def match(number, origin, destination, departure, arrival, offset):
+        return p.Match(
+            trainNo=number,
+            trainName="Test " + number,
+            fromStation=origin,
+            toStation=destination,
+            departure=departure,
+            arrival=arrival,
+            fromStationDayOffset=0,
+            toStationDayOffset=offset,
+        )
+
+    def between(origin, destination, boarding):
+        calls.append((origin, destination, boarding))
+        if destination == "CNB":
+            return [match("12230", origin, destination, "20:00", "23:55", 0)]
+        if boarding == next_day:
+            return [
+                match("12003", origin, destination, "00:05", "01:30", 0),
+                match("12557", origin, destination, "00:35", "02:00", 0),
+            ]
+        return []
+
+    forecasts = []
+
+    def forecast(points):
+        forecasts.append(points)
+        return [
+            {
+                "time": [day.isoformat() + "T23:00", next_day.isoformat() + "T00:00"],
+                "visibility": [4000, 180],
+            }
+        ]
+
+    monkeypatch.setattr(p, "between", between)
+    monkeypatch.setattr(p, "forecast", forecast)
+    monkeypatch.setattr(
+        p,
+        "train_board",
+        lambda code, day: [
+            p.BoardTrain.model_validate(
+                {
+                    "from": "NDLS" if code == "NDLS" else "CNB",
+                    "to": "CNB" if code == "NDLS" else "LKO",
+                    "arrival": "02:00",
+                    "departure": "20:00",
+                }
+            )
+        ],
+    )
+    result = p.journey_search(
+        p.JourneySearch(origin="NDLS", destination="LKO", day=day)
+    )
+    assert result["checkedInterchanges"][0] == "CNB"
+    assert ("CNB", "LKO", next_day) in calls
+    assert len(result["journeys"]) == len(forecasts) == 1
+    choice = result["journeys"][0]
+    assert choice["legs"][1]["number"] == "12557"
+    assert choice["transfer"]["wait"] == 40
+    assert choice["transfer"]["buffer"] == 40 - choice["transfer"]["walk"]
+    assert choice["transfer"]["weather"]["visibilityM"] == 180
+    assert choice["transfer"]["weather"]["complete"] is True
+
+
+def test_live_journey_finds_two_changes_automatically(monkeypatch):
+    day = datetime.now(IST).date() + timedelta(days=1)
+    timetable = {
+        ("NDLS", "CNB"): ("12001", "05:00", "07:00"),
+        ("CNB", "PRYJ"): ("12002", "08:00", "10:00"),
+        ("PRYJ", "LKO"): ("12003", "11:15", "13:00"),
+    }
+
+    def between(origin, destination, boarding):
+        service = timetable.get((origin, destination))
+        if not service or boarding != day:
+            return []
+        number, departure, arrival = service
+        return [
+            p.Match(
+                trainNo=number,
+                trainName=number,
+                fromStation=origin,
+                toStation=destination,
+                departure=departure,
+                arrival=arrival,
+                fromStationDayOffset=0,
+                toStationDayOffset=0,
+            )
+        ]
+
+    def forecast(via, inbound):
+        assert via == inbound["destination"]
+        hours, visibility = ((7, 8), [8000, 120]) if via == "CNB" else ((10,), [9000])
+        return {
+            "time": [f"{day.isoformat()}T{hour:02d}:00" for hour in hours],
+            "visibility": visibility,
+            "weather_code": [95, 45] if via == "CNB" else [0],
+        }
+
+    monkeypatch.setattr(p, "between", between)
+    monkeypatch.setattr(p, "train_board", lambda code, day: [])
+    monkeypatch.setattr(p, "interchange_forecast", forecast)
+    result = p.journey_search(
+        p.JourneySearch(origin="NDLS", destination="LKO", day=day)
+    )
+    assert len(result["journeys"]) == 1
+    journey = result["journeys"][0]
+    assert [leg["number"] for leg in journey["legs"]] == ["12001", "12002", "12003"]
+    kanpur, prayagraj = journey["transfers"]
+    assert [kanpur["station"], prayagraj["station"]] == ["CNB", "PRYJ"]
+    assert kanpur["weather"]["visibilityM"] == 120
+    assert kanpur["weather"]["adverse"] == "Thunderstorms forecast"
+    assert kanpur["weather"]["complete"] is True
+    assert prayagraj["weather"]["complete"] is False
+    assert all(
+        change["buffer"] >= p.TRANSFER_RESERVE for change in journey["transfers"]
+    )
+
+
 @pytest.fixture()
 def local(monkeypatch, tmp_path):
     monkeypatch.setenv("FOG_DB", str(tmp_path / "rail.db"))
@@ -135,10 +259,10 @@ def test_fare_segment_and_date(local):
 
 def test_local_limit(local):
     client, calls = local
-    for i in range(10):
+    for i in range(24):
         assert client.get("/api/rail/names?q=Demo" + str(i)).is_success
     assert client.get("/api/rail/names?q=another").status_code == 429
-    assert len(calls) == 10
+    assert len(calls) == 24
 
 
 @pytest.mark.parametrize(
@@ -197,8 +321,9 @@ def test_live_connection(local, monkeypatch, fault):
             preferences={"extra": 2},
         ),
     ).json()
-    assert result["scheduledBuffer"] == 33
-    assert result["risk"]["buffer"] == (33 if fault == "none" else None)
+    # A small station with no platform yet: 60 min gap less an 11 + 2 min walk.
+    assert result["scheduledBuffer"] == 47
+    assert result["risk"]["buffer"] == (47 if fault == "none" else None)
     assert result["risk"]["level"] == ("Low" if fault == "none" else "Unknown")
 
 

@@ -370,6 +370,7 @@ main {
 .searchbar {
   gap: 14px;
   position: relative;
+  align-items: start;
 }
 .choose,
 .date {
@@ -439,6 +440,10 @@ select {
 .date:focus-within {
   border-color: var(--ice);
 }
+
+.choose input:focus-visible {
+  outline: none;
+}
 .choose input::placeholder {
   color: var(--soft);
 }
@@ -452,7 +457,7 @@ select {
   min-height: 37px;
   height: 37px;
   width: 37px;
-  margin: 0 -25px;
+  margin: 20px -25px 0;
   z-index: 1;
   flex: none;
 }
@@ -463,13 +468,9 @@ select {
   padding-left: 28px;
 }
 .dropdown {
-  position: absolute;
-  z-index: 5;
-  top: calc(100% + 6px);
   background: var(--panel);
   border-radius: 12px;
-  width: max(100%, 230px);
-  box-shadow: 0 12px 34px #0004;
+  margin-top: 6px;
   border: 1px solid var(--edge);
   padding: 6px;
   max-height: 280px;

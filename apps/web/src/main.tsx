@@ -1,6 +1,6 @@
 // Keep the navigation and global alerts mounted across route changes.
 import { createRoot } from "react-dom/client";
-import { useEffect, useState, useLayoutEffect } from "react";
+import { useEffect, useRef, useState, useLayoutEffect } from "react";
 import {
   BrowserRouter,
   Link,
@@ -14,8 +14,26 @@ import {
   QueryClientProvider,
   useQuery,
 } from "@tanstack/react-query";
-import { Bell, Menu, Moon, Sun, X, UserRound, Radio } from "lucide-react";
-import { MotionConfig, motion } from "motion/react";
+import {
+  Bell,
+  Moon,
+  Sun,
+  X,
+  UserRound,
+  Radio,
+  Search,
+  Home as HomeIcon,
+  Route as RouteIcon,
+  TrainFront,
+  Ticket,
+  CloudFog,
+} from "lucide-react";
+import {
+  AnimatePresence,
+  MotionConfig,
+  motion,
+  type Variants,
+} from "motion/react";
 import { Context, loadState, useNetwork } from "./data";
 import { Home, Planner } from "./planner";
 import { Journeys, Command } from "./journeys";
@@ -31,20 +49,72 @@ import "@fontsource-variable/manrope/index.css";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import "./express.css";
+import "./travel.css";
 import { QuickSearch, DrawCheck, Reveal, wipeTheme } from "./interactions";
+import { LiveHome, LivePlanner } from "./journey-ui";
+import { WhatIf } from "./whatif";
+import { useAlertPopups } from "./notify";
+import { LiquidGlass } from "./brand-effects";
+import { GlassGlyph, GlassNavigation } from "./glass-navigation";
 const client = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } },
 });
 const links = [
-  ["/", "Home"],
-  ["/plan", "Plan journey"],
-  ["/journeys", "My journeys"],
-  ["/train", "Train tracker"],
-  ["/weather", "Weather"],
-  ["/disruptions", "Disruptions"],
+  { path: "/", name: "Home", icon: HomeIcon },
+  { path: "/plan", name: "Plan", icon: RouteIcon },
+  { path: "/train", name: "Track", icon: TrainFront },
+  { path: "/weather", name: "Weather", icon: CloudFog },
 ];
+// The phone tab bar has no room for the header's "My journeys" link, so it
+// gets its own tab.
+const phoneLinks = [
+  ...links.slice(0, 3),
+  { path: "/journeys", name: "Journeys", icon: Ticket },
+  ...links.slice(3),
+];
+// Page order for directional transitions: forward slides in from the right.
+const order = [
+  "/",
+  "/plan",
+  "/journeys",
+  "/train",
+  "/what-if",
+  "/weather",
+  "/disruptions",
+  "/notifications",
+  "/settings",
+  "/login",
+  "/register",
+];
+const rank = (path: string) => {
+  const i = order.findIndex((p) => p !== "/" && path.startsWith(p));
+  return path === "/" ? 0 : i < 0 ? order.length : i;
+};
+const ease = [0.23, 1, 0.32, 1] as const;
+const page: Variants = {
+  enter: (d: number) => ({ opacity: 0, x: d * 28, scale: 0.992 }),
+  center: {
+    opacity: 1,
+    x: 0,
+    scale: 1,
+    transition: { duration: 0.34, ease },
+  },
+  exit: (d: number) => ({
+    opacity: 0,
+    x: d * -18,
+    scale: 0.996,
+    transition: { duration: 0.16, ease },
+  }),
+};
 function App() {
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
+  const previous = useRef(pathname);
+  const direction = useRef(0);
+  if (previous.current !== pathname) {
+    direction.current = Math.sign(rank(pathname) - rank(previous.current));
+    previous.current = pathname;
+  }
   const net = useNetwork();
   const state = useQuery({
     queryKey: ["state"],
@@ -52,16 +122,21 @@ function App() {
     refetchInterval: 5000,
     retry: false,
   });
-  const [light, setLight] = useState(localStorage.theme === "day"),
-    [open, toggle] = useState(false),
+  const [light, setLight] = useState(localStorage.theme !== "night"),
+    [searchOpen, setSearchOpen] = useState(false),
     [busy, setBusy] = useState(false),
     [toast, notify] = useState("");
+  const searchButton = useRef<HTMLButtonElement>(null);
+  function closeSearch() {
+    setSearchOpen(false);
+    searchButton.current?.focus();
+  }
   useLayoutEffect(() => {
     document.documentElement.classList.toggle("day", light);
     localStorage.theme = light ? "day" : "night";
   }, [light]);
   useEffect(() => {
-    toggle(false);
+    setSearchOpen(false);
     window.scrollTo(0, 0);
   }, [pathname]);
   useEffect(() => {
@@ -83,6 +158,7 @@ function App() {
       setBusy(false);
     }
   }
+  useAlertPopups(state.data?.alerts);
   const error = net.error || state.error;
   const count = state.data?.alerts.filter((a) => !a.read).length;
   return (
@@ -90,135 +166,167 @@ function App() {
       <a className="skip" href="#main">
         Skip navigation
       </a>
-      <header>
-        <div className="wrap bar">
+      <header className="site-header">
+        <div className="wrap bar glass-bar">
+          <LiquidGlass />
           <Link to="/" className="logo">
-            <img src="/mark.svg" alt="" />
+            <span className="site-mark" aria-hidden="true" />
             Fog Mode
           </Link>
-          <nav className={open ? "open" : ""}>
-            {links.map(([path, name]) => (
-              <NavLink key={path} to={path} onClick={() => toggle(false)}>
-                {({ isActive }) => (
-                  <>
-                    {name}
-                    {name === "My journeys" &&
-                      !!state.data?.journeys.length && <i />}
-                    {isActive && (
-                      <motion.span
-                        layoutId="line"
-                        transition={{ duration: 0.18 }}
-                      />
-                    )}
-                  </>
-                )}
-              </NavLink>
-            ))}
-          </nav>
-          <div className="tools">
-            <QuickSearch live={!!net.data?.live} />
+          <GlassNavigation links={links}>
+            <NavLink to="/journeys">My journeys</NavLink>
+          </GlassNavigation>
+          <div className="tools glass-controls">
+            <button
+              ref={searchButton}
+              aria-label="Search trains"
+              aria-expanded={searchOpen}
+              aria-controls={searchOpen ? "quick-train-search" : undefined}
+              onClick={() => setSearchOpen((value) => !value)}
+            >
+              <GlassGlyph
+                active={searchOpen}
+                idle={<Search />}
+                selected={<X />}
+              />
+            </button>
             <button
               aria-label="Toggle theme"
-              onClick={(e) =>
-                wipeTheme(e.currentTarget, () => setLight(!light))
-              }
+              aria-pressed={!light}
+              onClick={(e) => {
+                const change = () => setLight((value) => !value);
+                if (e.detail === 0) change();
+                else wipeTheme(e.currentTarget, change);
+              }}
             >
-              {light ? <Moon /> : <Sun />}
+              <GlassGlyph active={!light} idle={<Moon />} selected={<Sun />} />
             </button>
-            <Link aria-label="Notifications" to="/notifications">
+            <Link
+              aria-label={
+                count ? count + " unread notifications" : "Notifications"
+              }
+              to="/notifications"
+            >
               <Bell />
               {!!count && <i />}
             </Link>
-            <Link
+            <NavLink
               to="/settings"
               className="avatar"
               aria-label="Account and settings"
             >
               {state.data?.name?.[0].toUpperCase() || <UserRound />}
-            </Link>
-            <button
-              className="menu"
-              aria-label="Navigation"
-              aria-expanded={open}
-              onClick={() => toggle(!open)}
-            >
-              {open ? <X /> : <Menu />}
-            </button>
+            </NavLink>
           </div>
         </div>
+        {searchOpen && (
+          <QuickSearch
+            demo={!!net.data?.demo && !net.data.live}
+            onClose={closeSearch}
+          />
+        )}
       </header>
+      <GlassNavigation links={phoneLinks} phone />
       <main id="main">
         <Reveal
           loading={(!net.data && !error) || (!state.data && !error)}
           lines={6}
         >
-          <div className="screen" key={pathname}>
-            {error && (
-              <div role="alert" className="wrap panel">
-                {error.message}{" "}
-                <button className="secondary" onClick={() => location.reload()}>
-                  Retry
-                </button>
-              </div>
-            )}
-            {net.data && state.data ? (
-              <Context.Provider
-                value={{ net: net.data, state: state.data, run, busy, notify }}
-              >
-                {pathname !== "/" && (
-                  <div className="wrap mode">
-                    <Radio />{" "}
-                    {pathname.startsWith("/train") && net.data.live
-                      ? "Live lookup and demo timetable · IST"
-                      : "Simulation and replay · Simulated trains · " +
-                        (net.data.weatherSource === "Open-Meteo"
-                          ? "Open-Meteo weather"
-                          : net.data.weatherSource === "Mixed"
-                            ? "Open-Meteo and sample weather"
-                            : "Sample weather") +
-                        " · IST"}
-                  </div>
-                )}
-                <Routes>
-                  <Route path="/" element={<Home />} />
-                  <Route path="/plan" element={<Planner />} />
-                  <Route path="/journeys" element={<Journeys />} />
-                  <Route path="/journeys/:id" element={<Command />} />
-                  <Route path="/train/:id?" element={<Tracker />} />
-                  <Route path="/weather" element={<WeatherPage />} />
-                  <Route path="/disruptions" element={<Disruptions />} />
-                  <Route path="/notifications" element={<Notifications />} />
-                  <Route path="/settings" element={<Settings />} />
-                  <Route path="/login" element={<Account />} />
-                  <Route path="/register" element={<Account />} />
-                  <Route
-                    path="*"
-                    element={
-                      <Link className="wrap" to="/">
-                        Return home
-                      </Link>
-                    }
-                  />
-                </Routes>
-              </Context.Provider>
-            ) : (
-              !error && (
-                <div className="wrap skeleton" role="status">
-                  Loading timetable…
+          <AnimatePresence
+            mode="popLayout"
+            initial={false}
+            custom={direction.current}
+          >
+            <motion.div
+              className="screen"
+              key={pathname}
+              custom={direction.current}
+              variants={page}
+              initial="enter"
+              animate="center"
+              exit="exit"
+            >
+              {error && (
+                <div role="alert" className="wrap panel">
+                  {error.message}{" "}
+                  <button
+                    className="secondary"
+                    onClick={() => window.location.reload()}
+                  >
+                    Retry
+                  </button>
                 </div>
-              )
-            )}
-          </div>
+              )}
+              {net.data && state.data ? (
+                <Context.Provider
+                  value={{
+                    net: net.data,
+                    state: state.data,
+                    run,
+                    busy,
+                    notify,
+                  }}
+                >
+                  {net.data.demo && pathname !== "/" && (
+                    <div className="wrap mode">
+                      <Radio />{" "}
+                      {pathname.startsWith("/train") && net.data.live
+                        ? "Train reports and demo schedules · IST"
+                        : "Demo journeys · IST"}
+                    </div>
+                  )}
+                  <Routes location={location}>
+                    <Route
+                      path="/"
+                      element={net.data.demo ? <Home /> : <LiveHome />}
+                    />
+                    <Route
+                      path="/plan"
+                      element={net.data.demo ? <Planner /> : <LivePlanner />}
+                    />
+                    <Route path="/journeys" element={<Journeys />} />
+                    <Route path="/journeys/:id" element={<Command />} />
+                    <Route path="/train/:id?" element={<Tracker />} />
+                    <Route path="/what-if" element={<WhatIf />} />
+                    <Route path="/weather" element={<WeatherPage />} />
+                    <Route path="/disruptions" element={<Disruptions />} />
+                    <Route path="/notifications" element={<Notifications />} />
+                    <Route path="/settings" element={<Settings />} />
+                    <Route path="/login" element={<Account />} />
+                    <Route path="/register" element={<Account />} />
+                    <Route
+                      path="*"
+                      element={
+                        <Link className="wrap" to="/">
+                          Return home
+                        </Link>
+                      }
+                    />
+                  </Routes>
+                </Context.Provider>
+              ) : (
+                !error && (
+                  <div className="wrap skeleton" role="status">
+                    Loading timetable…
+                  </div>
+                )
+              )}
+            </motion.div>
+          </AnimatePresence>
         </Reveal>
       </main>
       <footer className="wrap split">
-        <span>Fog Mode · Simulated and replayed journeys · All times IST</span>
+        <span>
+          Fog Mode{net.data?.demo && " · Simulated and replayed journeys"} · All
+          times IST
+        </span>
+        <Link to="/disruptions">Service advisories</Link>
         <a
           href="https://enquiry.indianrail.gov.in/ntes/"
           target="_blank"
           rel="noreferrer"
         >
-          Verify real trains on NTES ↗
+          Check official train status ↗
         </a>
       </footer>
       {toast && (
@@ -242,3 +350,9 @@ createRoot(document.getElementById("root")!).render(
     </BrowserRouter>
   </QueryClientProvider>,
 );
+
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/sw.js").catch(() => {
+    // The website remains available when service workers are disabled.
+  });
+}

@@ -7,7 +7,14 @@ import {
   type ButtonHTMLAttributes,
 } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, X, ArrowRight } from "lucide-react";
+import {
+  Search,
+  X,
+  ArrowRight,
+  TrainFront,
+  CloudFog,
+  TriangleAlert,
+} from "lucide-react";
 import { flushSync } from "react-dom";
 
 export const calm = () =>
@@ -161,71 +168,53 @@ export function Reveal({
   );
 }
 
-export function QuickSearch({ live }: { live: boolean }) {
-  const [open, show] = useState(false),
-    [q, set] = useState("");
-  const input = useRef<HTMLInputElement>(null),
-    opener = useRef<HTMLButtonElement>(null);
+export function QuickSearch({
+  demo,
+  onClose,
+}: {
+  demo: boolean;
+  onClose: () => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
   const go = useNavigate();
-  function close() {
-    show(false);
-    set("");
-    opener.current?.focus();
-  }
+  useEffect(() => input.current?.focus(), []);
   return (
-    <div
-      className={"quick " + (open ? "expanded" : "")}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") close();
-      }}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) show(false);
-      }}
-    >
-      <button
-        ref={opener}
-        aria-label="Search trains"
-        aria-expanded={open}
-        onClick={() => {
-          show(true);
-          requestAnimationFrame(() => input.current?.focus());
+    <div className="wrap quick">
+      <form
+        id="quick-train-search"
+        role="search"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onClose();
+        }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const name = String(
+            new FormData(e.currentTarget).get("train"),
+          ).trim();
+          if (name.length < 2) return;
+          onClose();
+          go(
+            "/train?" + new URLSearchParams({ [demo ? "demo" : "find"]: name }),
+          );
         }}
       >
         <Search />
-      </button>
-      {open && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const v = q.trim();
-            if (v.length < 2) return;
-            close();
-            go(
-              live
-                ? "/train?" + new URLSearchParams({ find: v })
-                : "/train?" + new URLSearchParams({ demo: v }),
-            );
-          }}
-        >
-          <Search />
-          <input
-            ref={input}
-            aria-label="Quick train search"
-            required
-            minLength={2}
-            maxLength={48}
-            placeholder="Train name or number"
-            value={q}
-            onChange={(e) => set(e.target.value)}
-          />
-          <button aria-label="Run train search">
-            <ArrowRight />
-          </button>
-          <button type="button" aria-label="Close search" onClick={close}>
-            <X />
-          </button>
-        </form>
-      )}
+        <input
+          ref={input}
+          name="train"
+          aria-label="Quick train search"
+          required
+          minLength={2}
+          maxLength={48}
+          placeholder="Train name or number"
+        />
+        <button aria-label="Run train search">
+          <ArrowRight />
+        </button>
+        <button type="button" aria-label="Close search" onClick={onClose}>
+          <X />
+        </button>
+      </form>
     </div>
   );
 }
@@ -248,6 +237,13 @@ export function wipeTheme(button: HTMLButtonElement, update: () => void) {
   root.style.setProperty("--wipe-r", radius + "px");
   document.startViewTransition(() => flushSync(update));
 }
+const artIcon = { train: TrainFront, fog: CloudFog, alert: TriangleAlert };
+// A tinted icon tile in the same stroke family as the rest of the interface.
 export function Art({ kind }: { kind: "train" | "fog" | "alert" }) {
-  return <span aria-hidden className={"art art-" + kind} />;
+  const Icon = artIcon[kind];
+  return (
+    <span aria-hidden className={"art art-" + kind}>
+      <Icon strokeWidth={1.75} />
+    </span>
+  );
 }

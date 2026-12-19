@@ -3,8 +3,9 @@
 import os
 import re
 import time
+from collections import Counter
 from datetime import date, datetime, timedelta
-from math import asin, cos, radians, sin, sqrt
+from math import asin, cos, isfinite, radians, sin, sqrt
 from pathlib import Path
 from threading import Lock
 from typing import Annotated
@@ -23,7 +24,8 @@ from pydantic import (
     model_validator,
 )
 
-from .engine import IST, Pref, midnight, risk
+from . import chance, festivals, live_weather
+from .engine import IST, Pref, midnight, odds, risk, stations, walk_estimate
 
 if not os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
     load_dotenv(Path(__file__).resolve().parents[2] / ".env")
@@ -188,7 +190,7 @@ def fetch(resource, params, schema, ttl, *, root=False):
             if key in cache:
                 return cache[key][1]
             requests[:] = [t for t in requests if now - t < 3600]
-            if len(requests) >= 60 or sum(t > now - 60 for t in requests) >= 10:
+            if len(requests) >= 150 or sum(t > now - 60 for t in requests) >= 24:
                 raise HTTPException(
                     429, "Local request limit reached. Wait before searching again."
                 )
@@ -424,16 +426,26 @@ def connection(q: Transfer):
     if not -180 <= gap <= 1440:
         raise HTTPException(422, "Check start dates and the sequence of trains.")
     a, b = [observed_stop(*item) for item in pair]
-    result = risk(
+    inbound, outbound = (
         {"end": a, "status": "Running"},
         {"start": b, "status": "Running"},
-        q.preferences,
     )
+    result = odds(risk(inbound, outbound, q.preferences), inbound, outbound)
     return {
         "inbound": a,
         "outbound": b,
+        "stationName": pair[0][2].name,
+        "weather": transfer_weather(
+            station_forecast(pair[0][2]), a["eta"] or a["scheduled"]
+        ),
         "scheduledBuffer": gap - result["transfer"],
         "risk": result,
+        "rush": festivals.around(q.firstDay),
+        # Without live reports, use a typical spread for a long-distance arrival
+        # (about 25 minutes either way) so the traveller still sees a chance.
+        "estimate": chance.simulate(gap, result["transfer"], 25, 6)
+        if result["wait"] is None
+        else None,
     }
 
 
@@ -480,23 +492,23 @@ def plausible(stops):
 def forecast(points):
     """Hourly visibility for (lat, lng) points, cached for 30 minutes."""
     key = tuple(points)
+    if not live_weather.enabled():
+        raise HTTPException(503, "Weather forecasts are disabled.")
     now = time.monotonic()
     with lock:
         hit = weather_cache.get(key)
         if hit and hit[0] > now:
             return hit[1]
     try:
-        response = httpx.get(
-            "https://api.open-meteo.com/v1/forecast",
-            params={
+        response = live_weather.request(
+            {
                 "latitude": ",".join(f"{p[0]:.3f}" for p in points),
                 "longitude": ",".join(f"{p[1]:.3f}" for p in points),
-                "hourly": "visibility,weather_code",
+                "hourly": "visibility,weather_code,temperature_2m",
                 "timezone": "Asia/Kolkata",
                 "forecast_days": 7,
             },
             timeout=11,
-            follow_redirects=False,
         )
         response.raise_for_status()
         body = response.json()
@@ -513,6 +525,497 @@ def forecast(points):
             weather_cache.pop(next(iter(weather_cache)))
         weather_cache[key] = (now + 1800, data)
     return data
+
+
+def station_forecast(station):
+    if station is None or station.lat is None or station.lng is None:
+        return None
+    if not (-90 <= station.lat <= 90 and -180 <= station.lng <= 180):
+        return None
+    try:
+        return forecast([(station.lat, station.lng)])[0]
+    except (HTTPException, IndexError, TypeError):
+        return None
+
+
+def transfer_weather(hourly, minute):
+    """Use the forecast for the hour the passenger reaches the interchange."""
+    if hourly is None:
+        return None
+    when = live_weather.stamp(minute)
+    try:
+        index = hourly["time"].index(when)
+        visibility = hourly["visibility"][index]
+    except (ValueError, IndexError, KeyError, TypeError):
+        return None
+    if (
+        not isinstance(visibility, (int, float))
+        or not isfinite(visibility)
+        or visibility < 0
+    ):
+        return None
+    temperatures = hourly.get("temperature_2m") or []
+    temperature = temperatures[index] if index < len(temperatures) else None
+    return {
+        "visibilityM": round(visibility),
+        "level": fog_level(visibility),
+        "hour": when,
+        "temperatureC": round(temperature)
+        if isinstance(temperature, (int, float)) and isfinite(temperature)
+        else None,
+    }
+
+
+def interchange_weather(hourly, arrival, departure):
+    """Check every local forecast hour touched by the transfer window."""
+    if hourly is None:
+        return None
+    local_arrival = datetime.fromtimestamp(arrival * 60, IST)
+    start = arrival - local_arrival.minute
+    hours = range(start, departure + 1, 60)
+    samples = [sample for hour in hours if (sample := transfer_weather(hourly, hour))]
+    if not samples:
+        return None
+    lowest = min(samples, key=lambda sample: sample["visibilityM"])
+    codes = hourly.get("weather_code") or []
+    timestamps = {live_weather.stamp(hour) for hour in hours}
+    during_change = {
+        code for hour, code in zip(hourly["time"], codes) if hour in timestamps
+    }
+    adverse = next(
+        (
+            label
+            for group, label in (
+                ({95, 96, 97, 99}, "Thunderstorms forecast"),
+                ({56, 57, 66, 67}, "Freezing precipitation forecast"),
+                ({65, 82}, "Heavy rain forecast"),
+                ({75, 86}, "Heavy snow forecast"),
+            )
+            if during_change & group
+        ),
+        None,
+    )
+    return {**lowest, "complete": len(samples) == len(hours), "adverse": adverse}
+
+
+class JourneySearch(BaseModel):
+    origin: Code
+    destination: Code
+    via: Code | None = None
+    day: date
+    preferences: Pref = Field(default_factory=Pref)
+
+
+class BoardTrain(BaseModel):
+    origin: Code = Field(alias="from")
+    destination: Code = Field(alias="to")
+    arrival: str | None = None
+    departure: str | None = None
+
+
+class StationBoard(BaseModel):
+    stationCode: Code
+    trains: list[OnErrorOmit[BoardTrain]]
+
+
+# A few long-distance gateways worth checking even when neither station is a
+# train's terminus. These are search hints only. Each leg is checked by date.
+GATEWAYS = {
+    "SCL": ("GHY", "LMG", "BPB"),
+    "AGTL": ("BPB", "LMG", "GHY"),
+    "GKP": ("LKO", "CNB", "BSB"),
+    "LKO": ("CNB", "PRYJ", "BSB"),
+    "LJN": ("CNB", "PRYJ", "BSB"),
+    "SVDK": ("JAT", "PTKC", "LDH"),
+    "JAT": ("PTKC", "LDH", "UMB"),
+    "MAO": ("MAJN", "MRJ", "PNVL"),
+    "ERS": ("TCR", "CLT", "TVC"),
+    "TVC": ("QLN", "ERS", "NCJ"),
+    "BBS": ("CTC", "KUR", "VSKP"),
+    "VSKP": ("VZM", "BZA", "BBS"),
+}
+
+WESTERN_TRUNK = frozenset(
+    {
+        "ADI",
+        "BRC",
+        "BH",
+        "ST",
+        "BL",
+        "VAPI",
+        "BSR",
+        "BVI",
+        "BDTS",
+        "MMCT",
+        "CSMT",
+        "LTT",
+        "KYN",
+        "PNVL",
+    }
+)
+NORTHEAST_BRANCH = frozenset({"SCL", "AGTL", "BPB", "DMR", "KXJ", "JRBM", "SBRM"})
+WEST_NORTHEAST_INTERCHANGES = ("BZA", "PRYJ", "DNR", "NJP", "GHY", "LMG", "BPB")
+TRANSFER_WAIT = 12 * 60
+TRANSFER_RESERVE = 15
+
+
+def corridor_changes(origin, destination):
+    if (
+        origin in WESTERN_TRUNK
+        and destination in NORTHEAST_BRANCH
+        or destination in WESTERN_TRUNK
+        and origin in NORTHEAST_BRANCH
+    ):
+        return [
+            code
+            for code in WEST_NORTHEAST_INTERCHANGES
+            if code not in (origin, destination)
+        ]
+    return []
+
+
+def change_paths(candidates, *, corridor):
+    # Try the strongest single-change hints first, then two-change paths that
+    # reuse their first-leg lookups. Leave room for other single-change hints.
+    singles = [(via,) for via in candidates]
+    pairs = [(a, b) for a in candidates[:2] for b in candidates[:4] if a != b]
+    early_pairs = 2 if corridor else 1
+    return singles[:1] + pairs[:early_pairs] + singles[1:] + pairs[early_pairs:]
+
+
+def train_board(code, day):
+    board = fetch(
+        f"trains/stations/{code}/timetable/{day.isoformat()}", {}, StationBoard, 300
+    )
+    if board.stationCode != code:
+        raise HTTPException(502, "Station timetable did not match the station.")
+    return board.trains
+
+
+def feeder_pairs(q, origin_board, destination_board, board_at):
+    """Two-change hints for a sparsely served station.
+
+    Trains into the destination start at a few feeder stations. Trains into a
+    feeder start at stations the origin's own trains reach. Each pair is still
+    checked leg by leg against dated timetables.
+    """
+    reachable = {
+        t.destination for t in origin_board if minutes_of_day(t.departure) is not None
+    }
+    feeders = Counter(
+        t.origin
+        for t in destination_board
+        if minutes_of_day(t.arrival) is not None
+        and t.origin not in (q.origin, q.destination)
+    )
+    pairs = []
+    for feeder, _ in feeders.most_common(2):
+        into = Counter(
+            t.origin
+            for t in board_at(feeder)
+            if minutes_of_day(t.arrival) is not None
+            and t.origin in reachable
+            and t.origin not in (q.origin, q.destination, feeder)
+        )
+        pairs.extend((first, feeder) for first, _ in into.most_common(3))
+    return pairs
+
+
+def possible_changes(q, origin_board, destination_board):
+    outbound = Counter(
+        t.destination for t in origin_board if minutes_of_day(t.departure) is not None
+    )
+    inbound = Counter(
+        t.origin for t in destination_board if minutes_of_day(t.arrival) is not None
+    )
+    common = sorted(
+        outbound.keys() & inbound.keys(),
+        key=lambda code: (-min(outbound[code], inbound[code]), code),
+    )
+    gateways = (*GATEWAYS.get(q.destination, ()), *GATEWAYS.get(q.origin, ()))
+    # A shared terminus can be far outside the corridor. Check established
+    # gateways first when the journey has a branch endpoint.
+    candidates = [
+        *gateways,
+        *common,
+        *(code for code, _ in outbound.most_common(2)),
+        *(code for code, _ in inbound.most_common(4)),
+    ]
+    return [
+        code
+        for code in dict.fromkeys(candidates)
+        if code not in (q.origin, q.destination)
+    ]
+
+
+def minutes_of_day(value):
+    if not value or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
+        return None
+    hour, minute = map(int, value.split(":"))
+    return hour * 60 + minute
+
+
+def scheduled_leg(row, day):
+    departure, arrival = map(minutes_of_day, (row.departure, row.arrival))
+    if departure is None or arrival is None:
+        return None
+    shift = row.fromStationDayOffset
+    start = day - timedelta(days=shift) if shift is not None else None
+    if start and row.runningDays and start.strftime("%a") not in row.runningDays:
+        return None
+    elapsed = row.durationMin
+    if shift is not None and row.toStationDayOffset is not None:
+        elapsed = (row.toStationDayOffset - shift) * 1440 + arrival - departure
+    if elapsed is None or not 0 < elapsed <= 7 * 1440:
+        return None
+    if (departure + elapsed) % 1440 != arrival:
+        return None
+    departure += midnight(day)
+    return {
+        "number": row.trainNo,
+        "name": row.trainName,
+        "origin": row.fromStation,
+        "originName": row.fromStationName or row.fromStation,
+        "destination": row.toStation,
+        "destinationName": row.toStationName or row.toStation,
+        "departure": departure,
+        "arrival": departure + elapsed,
+        "startDay": start,
+    }
+
+
+def scheduled_legs(origin, destination, day):
+    return [
+        leg
+        for row in between(origin, destination, day)
+        if (leg := scheduled_leg(row, day)) is not None
+    ]
+
+
+def options_through(q, hubs, now_minute, legs_at, *, maximum_days):
+    options = [
+        {"legs": [leg], "transfers": []}
+        for leg in legs_at(q.origin, hubs[0], q.day)
+        if leg["departure"] >= now_minute
+    ]
+    for via, destination in zip(hubs, (*hubs[1:], q.destination)):
+        if not options:
+            break
+        # The schedule does not establish either platform.
+        stop = {"code": via, "platform": None, "eta": None, "spread": None}
+        walk = risk(
+            {"end": stop, "status": "Running"},
+            {"start": stop, "status": "Running"},
+            q.preferences.model_copy(update={"platform": "Unknown"}),
+        )["transfer"]
+        earliest = walk + TRANSFER_RESERVE
+        arrivals = [option["legs"][-1]["arrival"] for option in options]
+        checked_days = sorted(
+            {
+                datetime.fromtimestamp(minute * 60, IST).date()
+                for arrival in arrivals
+                for minute in (arrival + earliest, arrival + TRANSFER_WAIT)
+            }
+        )[:maximum_days]
+        outbound = [
+            leg for day in checked_days for leg in legs_at(via, destination, day)
+        ]
+        next_options = []
+        for option in options:
+            legs = option["legs"]
+            inbound = legs[-1]
+            used = {leg["number"] for leg in legs}
+            for leg in outbound:
+                wait = leg["departure"] - inbound["arrival"]
+                if leg["number"] in used or not earliest <= wait <= TRANSFER_WAIT:
+                    continue
+                change = {
+                    "station": via,
+                    "name": stations.get(via, {}).get(
+                        "name", inbound["destinationName"]
+                    ),
+                    "walk": walk,
+                    "walkNote": "Platforms aren't announced yet, so this allows "
+                    "for a different platform at a "
+                    + walk_estimate(via)["size"]
+                    + " station.",
+                    "wait": wait,
+                    "buffer": wait - walk,
+                    "weather": None,
+                }
+                next_options.append(
+                    {"legs": [*legs, leg], "transfers": [*option["transfers"], change]}
+                )
+        options = sorted(next_options, key=journey_priority)[:24]
+    return options
+
+
+def interchange_forecast(via, first):
+    known = stations.get(via)
+    if known:
+        return station_forecast(
+            Call(code=via, name=known["name"], lat=known["lat"], lng=known["lon"])
+        )
+    try:
+        calls = schedule(first["number"]).stations
+    except HTTPException:
+        return None
+    located = [
+        c
+        for c in calls
+        if c.lat is not None
+        and c.lng is not None
+        and -90 <= c.lat <= 90
+        and -180 <= c.lng <= 180
+    ]
+    stop = next((call for call in plausible(located) if call.code == via), None)
+    return station_forecast(stop)
+
+
+def journey_priority(option):
+    legs = option["legs"]
+    arrival = legs[-1]["arrival"]
+    elapsed = arrival - legs[0]["departure"]
+    changes = option["transfers"]
+    penalty = 0
+    for change in changes:
+        weather = change["weather"]
+        if weather is None:
+            weather_penalty = 30
+        else:
+            visibility = weather["visibilityM"]
+            weather_penalty = 90 if visibility < 500 else 30 if visibility < 1500 else 0
+            if not weather["complete"]:
+                weather_penalty += 30
+            if weather["adverse"]:
+                weather_penalty += 180
+        penalty += 20 + weather_penalty + 2 * max(0, 30 - change["buffer"])
+    return (arrival + elapsed / 4 + penalty, arrival)
+
+
+@router.post("/journeys")
+def journey_search(q: JourneySearch):
+    """Compare dated direct services and a bounded set of same-station changes."""
+    current = datetime.now(IST)
+    now_minute = int(current.timestamp() // 60)
+    if not 0 <= (q.day - current.date()).days <= 120:
+        raise HTTPException(422, "Choose a departure date within the next 120 days.")
+    if q.origin == q.destination or q.via in (q.origin, q.destination):
+        raise HTTPException(422, "Choose different stations for each stop.")
+
+    limited = False
+    errors = []
+
+    def optional(fetch_data, *args):
+        nonlocal limited
+        try:
+            return fetch_data(*args)
+        except HTTPException as error:
+            if error.status_code != 404:
+                limited = True
+                errors.append(error)
+            return []
+
+    def legs_at(origin, destination, day):
+        return optional(scheduled_legs, origin, destination, day)
+
+    interchanges = {}
+    corridor = corridor_changes(q.origin, q.destination) if not q.via else []
+    if q.via:
+        paths = [(q.via,)]
+        direct = []
+    else:
+        direct = [
+            {"legs": [leg], "transfers": []}
+            for leg in legs_at(q.origin, q.destination, q.day)
+            if leg["departure"] >= now_minute
+        ]
+        extra = []
+        if corridor:
+            candidates = corridor
+        else:
+            origin_board = optional(train_board, q.origin, q.day)
+            destination_board = optional(train_board, q.destination, q.day)
+            candidates = possible_changes(q, origin_board, destination_board)
+            reachable = {t.destination for t in origin_board}
+            fed = {t.origin for t in destination_board}
+            # No station is both reached from the origin and a start for the
+            # destination's trains, so a single change is unlikely: look one
+            # station further back from the destination.
+            if not (reachable & fed) and destination_board and origin_board:
+                extra = feeder_pairs(
+                    q,
+                    origin_board,
+                    destination_board,
+                    lambda code: optional(train_board, code, q.day),
+                )
+        paths = change_paths(candidates, corridor=bool(corridor))
+        if extra:
+            singles = [path for path in paths if len(path) == 1]
+            paths = singles[:3] + extra + [p for p in paths if p not in singles[:3]]
+
+    # Bound the automatic search separately from the provider's process-wide
+    # quota, leaving room to locate unprofiled weather stations.
+    remaining = 6 if q.via or not extra else 12
+    segments = {}
+
+    def bounded_legs(origin, destination, day):
+        nonlocal remaining
+        segment = (origin, destination, day)
+        if segment not in segments:
+            if remaining <= 0 or any(error.status_code == 429 for error in errors):
+                return []
+            remaining -= 1
+            if origin not in (q.origin, q.destination):
+                interchanges[origin] = None
+            if destination not in (q.origin, q.destination):
+                interchanges[destination] = None
+            segments[segment] = legs_at(*segment)
+        return segments[segment]
+
+    connections = []
+    for path in paths:
+        if any(error.status_code == 429 for error in errors):
+            break
+        connections.extend(
+            options_through(
+                q, path, now_minute, bounded_legs, maximum_days=4 if q.via else 2
+            )
+        )
+    if (
+        not (direct or connections)
+        and errors
+        and all(error.status_code == 503 for error in errors)
+    ):
+        raise errors[0]
+
+    forecasts = {}
+    for option in connections:
+        for index, change in enumerate(option["transfers"]):
+            via = change["station"]
+            inbound, outbound = option["legs"][index : index + 2]
+            if via not in forecasts:
+                forecasts[via] = interchange_forecast(via, inbound)
+            change["weather"] = interchange_weather(
+                forecasts[via], inbound["arrival"], outbound["departure"]
+            )
+
+    ranked = (
+        sorted(direct, key=journey_priority)[:8]
+        + sorted(connections, key=journey_priority)[:8]
+    )
+    unique = {}
+    for option in sorted(ranked, key=journey_priority):
+        identity = tuple((leg["number"], leg["departure"]) for leg in option["legs"])
+        unique.setdefault(
+            identity, {**option, "transfer": next(iter(option["transfers"]), None)}
+        )
+    return {
+        "journeys": list(unique.values()),
+        "checkedInterchanges": list(interchanges),
+        "limited": limited,
+        "rush": festivals.around(q.day),
+    }
 
 
 @router.get("/{number}/fog")

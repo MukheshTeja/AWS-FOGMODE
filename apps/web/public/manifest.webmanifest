@@ -1,0 +1,25 @@
+{
+  "id": "/",
+  "name": "Fog Mode",
+  "short_name": "Fog Mode",
+  "description": "Plan rail journeys and check the time available to change platforms.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#e5ebe0",
+  "theme_color": "#23594c",
+  "icons": [
+    {
+      "src": "/app-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/app-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

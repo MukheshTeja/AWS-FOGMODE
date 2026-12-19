@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 from mangum import Mangum
 from pydantic import Field
 
-from . import live_weather, provider, replay, store
+from . import eta, festivals, live_weather, places, provider, replay, store, whatif
 from .engine import (
     IST,
     Pref,
@@ -51,6 +51,15 @@ cognito_cache = {}
 
 def cognito():
     return os.getenv("POOL") and os.getenv("CLIENT")
+
+
+def demo_enabled():
+    return os.getenv("FOG_DEMO") == "1"
+
+
+def require_demo():
+    if not demo_enabled():
+        raise HTTPException(404, "Demo features are disabled.")
 
 
 def workspace(owner, name=None, expires=None):
@@ -119,6 +128,7 @@ async def lifespan(app):
 
 app = FastAPI(title="Fog Mode", lifespan=lifespan)
 app.include_router(provider.router, dependencies=[Depends(session)])
+app.include_router(whatif.router)
 handler = Mangum(app, lifespan="off")
 app.add_middleware(
     CORSMiddleware,
@@ -172,6 +182,7 @@ def auth(mode: str, request: Request, body: Auth | None = None):
     name = None
     owner = "guest:" + uid()
     if mode == "demo":
+        require_demo()
         throttle(request)
         owner = "demo:" + uid()
     elif mode != "guest":
@@ -283,9 +294,15 @@ GAP = int(os.getenv("REPLAY_GAP", "30"))
 @app.get("/api/health")
 def health():
     return {
-        "mode": "Simulation and replay",
+        "mode": "Simulation and replay" if demo_enabled() else "Live sources",
         "model": "trend-v1",
-        "weather": "Open-Meteo" if live_weather.enabled() else "Sample",
+        "weather": (
+            "Open-Meteo"
+            if live_weather.enabled()
+            else "Sample"
+            if demo_enabled()
+            else "Unavailable"
+        ),
         "auth": "Cognito" if cognito() else "Local",
         # Public identifiers the browser needs to sign in to Cognito directly.
         "cognito": {
@@ -297,7 +314,7 @@ def health():
     }
 
 
-@app.get("/api/replays")
+@app.get("/api/replays", dependencies=[Depends(require_demo)])
 def tapes():
     return replay.catalog()
 
@@ -307,46 +324,406 @@ def network(day: datetime.date | None = None):
     day = day or datetime.datetime.now(IST).date()
     if not 2000 <= day.year <= 2099:
         raise HTTPException(422, "Unsupported date")
-    events = [
-        {
-            "title": title,
-            "code": code,
-            "severity": severity,
-            "category": category,
-            "start": midnight(day) + start,
-            "end": midnight(day) + end,
-        }
-        for title, code, severity, category, start, end in [
-            ("Low visibility near Kanpur", "CNB", "High", "Weather", 300, 690),
-            ("Footbridge maintenance", "PRYJ", "Moderate", "Maintenance", 830, 1000),
-            ("Platform works complete", "JP", "Low", "Maintenance", 0, 60),
-            ("Morning mist", "ALJN", "Moderate", "Weather", 240, 550),
+    demo = demo_enabled()
+    events = (
+        [
+            {
+                "title": title,
+                "code": code,
+                "severity": severity,
+                "category": category,
+                "start": midnight(day) + start,
+                "end": midnight(day) + end,
+            }
+            for title, code, severity, category, start, end in [
+                ("Low visibility near Kanpur", "CNB", "High", "Weather", 300, 690),
+                (
+                    "Footbridge maintenance",
+                    "PRYJ",
+                    "Moderate",
+                    "Maintenance",
+                    830,
+                    1000,
+                ),
+                ("Platform works complete", "JP", "Low", "Maintenance", 0, 60),
+                ("Morning mist", "ALJN", "Moderate", "Weather", 240, 550),
+            ]
         ]
-    ]
+        if demo
+        else []
+    )
     grid = {
-        s: [conditions(s, midnight(day) + h * 60) for h in range(24)] for s in stations
+        code: [
+            conditions(code, midnight(day) + h * 60)
+            if demo
+            else live_weather.at(code, midnight(day) + h * 60, stations)
+            for h in range(24)
+        ]
+        for code in stations
     }
-    sources = {w["source"] for hours in grid.values() for w in hours}
+    sources = {w["source"] for hours in grid.values() for w in hours if w is not None}
     return {
+        "demo": demo,
         "live": provider.enabled(),
         "day": day,
         "stations": stations,
         "profiles": profiles,
-        "services": services,
+        "services": services if demo else {},
         "weather": grid,
-        "weatherSource": sources.pop() if len(sources) == 1 else "Mixed",
+        "weatherSource": sources.pop()
+        if len(sources) == 1
+        else "Mixed"
+        if sources
+        else "Unavailable",
         "weatherUpdated": live_weather.updated(),
         "events": events,
         "updated": now(),
     }
 
 
+class Place(Strict):
+    code: str = Field(pattern=r"^[A-Z0-9]{1,6}$")
+    name: str = Field(min_length=2, max_length=60)
+
+
+class Places(Strict):
+    stations: list[Place] = Field(min_length=1, max_length=3)
+
+
+@app.post("/api/places")
+def add_places(body: Places, owner=Depends(session)):
+    """Remember stations from a search or a booked connection for the weather page."""
+    found = [
+        s
+        for p in body.stations
+        if (s := places.geocode(p.code, p.name, stations)) is not None
+    ]
+    if found:
+        rev, data = store.read(owner)
+        data["places"] = places.remember(data.get("places", []), found)
+        store.save(owner, rev, data)
+    return {"saved": [s["code"] for s in found]}
+
+
+@app.get("/api/weather/stations")
+def station_weather(day: datetime.date | None = None, owner=Depends(session)):
+    """Hourly visibility for the traveller's own stations, then major stations."""
+    day = day or datetime.datetime.now(IST).date()
+    if not 2000 <= day.year <= 2099:
+        raise HTTPException(422, "Unsupported date")
+    _, data = store.read(owner)
+    personal = list(data.get("places", []))
+    if demo_enabled():
+        seen = {p["code"] for p in personal}
+        for j in reversed(data.get("journeys", {}).values()):
+            for code in [
+                j["query"]["origin"],
+                *j["query"]["via"],
+                j["query"]["destination"],
+            ]:
+                if code in stations and code not in seen:
+                    seen.add(code)
+                    personal.append({"code": code, **stations[code]})
+        personal = personal[: places.PERSONAL_LIMIT]
+    codes = {p["code"] for p in personal}
+    defaults = [{"code": c, **s} for c, s in places.MAJOR.items() if c not in codes][
+        : places.DEFAULT_COUNT
+    ]
+    chosen = [
+        {
+            "code": p["code"],
+            "name": p["name"],
+            "lat": p["lat"],
+            "lon": p["lon"],
+            "personal": True,
+        }
+        for p in personal
+    ] + [{**s, "personal": False} for s in defaults]
+    points = {s["code"]: (round(s["lat"], 3), round(s["lon"], 3)) for s in chosen}
+    grids = places.hourly(list(set(points.values())))
+    weather = {}
+    for s in chosen:
+        hours = places.day_hours(grids.get(points[s["code"]]), day)
+        if demo_enabled() and s["code"] in stations and not any(hours):
+            hours = [conditions(s["code"], midnight(day) + h * 60) for h in range(24)]
+        weather[s["code"]] = hours
+    sources = {w["source"] for hours in weather.values() for w in hours if w}
+    return {
+        "day": day,
+        "stations": chosen,
+        "weather": weather,
+        "weatherSource": sources.pop()
+        if len(sources) == 1
+        else "Mixed"
+        if sources
+        else "Unavailable",
+        "updated": now(),
+    }
+
+
+# --- Live connections the traveller asked Fog Mode to watch ---------------
+CHECK_EVERY = 15 * 60
+TRIP_LIMIT = 12
+
+
+def chance_level(chance):
+    if chance is None:
+        return "Unknown"
+    return (
+        "Low"
+        if chance >= 85
+        else "Moderate"
+        if chance >= 55
+        else "High"
+        if chance >= 25
+        else "Critical"
+    )
+
+
+def summarise(result):
+    """The few numbers a trip card and an alert need from a connection check."""
+    risk = result["risk"]
+    live = risk["wait"] is not None
+    estimate = result.get("estimate")
+    chance = risk.get("chance") if live else (estimate or {}).get("chance")
+    margin = risk["buffer"] if live else result["scheduledBuffer"]
+    return {
+        "live": live,
+        "chance": chance,
+        "margin": margin,
+        "level": risk["level"] if live else chance_level(chance),
+        "walk": risk["transfer"],
+        "platform": risk["platform"],
+        "arrival": result["inbound"]["eta"] or result["inbound"]["scheduled"],
+        "departure": result["outbound"]["eta"] or result["outbound"]["scheduled"],
+        "sources": [result["inbound"]["source"], result["outbound"]["source"]],
+        "weather": result.get("weather"),
+    }
+
+
+def trip_alert(data, t, reason, message, level):
+    if not data["preferences"].get("alerts", True):
+        return None
+    alert = {
+        "id": uid(),
+        "journey": t["id"],
+        "reason": reason,
+        "level": level,
+        "at": now(),
+        "read": False,
+        "message": message,
+        "channel": "In-app",
+        "delivery": "Stored",
+        "mode": "Live",
+    }
+    data["alerts"].insert(0, alert)
+    del data["alerts"][60:]
+    return alert
+
+
+def check_trip(data, t, first=False):
+    """Re-check one watched connection and raise an alert when it changes."""
+    q = provider.Transfer(
+        first=t["first"],
+        second=t["second"],
+        firstDay=t["firstDay"],
+        secondDay=t["secondDay"],
+        station=t["station"],
+        preferences=Pref(**t["preferences"]),
+    )
+    t["checkedAt"] = now()
+    try:
+        result = provider.connection(q)
+    except HTTPException as error:
+        if first:
+            raise
+        t["error"] = error.detail
+        t["due"] = now() + CHECK_EVERY
+        return None
+    t["error"] = None
+    s = summarise(result)
+    old = t.get("summary")
+    name = result["stationName"]
+    t.update(
+        stationName=name.title() if name.isupper() else name,
+        summary=s,
+        level=s["level"],
+        result=result,
+    )
+    t.setdefault("history", []).append(
+        {"at": now(), "margin": s["margin"], "chance": s["chance"], "live": s["live"]}
+    )
+    del t["history"][:-40]
+    # Stop watching an hour after the second train leaves.
+    t["due"] = None if s["departure"] * 60 < now() - 3600 else now() + CHECK_EVERY
+    where = f"at {t['stationName']}"
+    if first:
+        return trip_alert(
+            data,
+            t,
+            "Watching your connection",
+            f"We'll check {t['first']} and {t['second']} {where} and tell you when the change gets riskier.",
+            s["level"],
+        )
+    if old and old["level"] != s["level"]:
+        better = ["Critical", "High", "Moderate", "Low"].index(s["level"]) > [
+            "Critical",
+            "High",
+            "Moderate",
+            "Low",
+            "Unknown",
+        ].index(old["level"])
+        return trip_alert(
+            data,
+            t,
+            "Connection looks better" if better else f"{s['level']} risk {where}",
+            (
+                f"You now have about {s['margin']} min after walking."
+                if s["margin"] is not None
+                else "Train times are unconfirmed."
+            )
+            + (
+                ""
+                if better or s["level"] in ("Low", "Moderate")
+                else " Look at a later train now."
+            ),
+            s["level"],
+        )
+    if old and old["live"] and not s["live"]:
+        return trip_alert(
+            data,
+            t,
+            "Live updates stopped",
+            "We can't confirm train positions right now, so this check uses the timetable. Confirm on NTES.",
+            s["level"],
+        )
+    if (
+        old
+        and s["margin"] is not None
+        and old["margin"] is not None
+        and abs(s["margin"] - old["margin"]) >= 10
+    ):
+        return trip_alert(
+            data,
+            t,
+            "Your time to change moved",
+            f"It was {old['margin']} min, now it's {s['margin']} min after walking.",
+            s["level"],
+        )
+    return None
+
+
+class Watch(Strict):
+    first: str = Field(pattern=r"^[0-9]{5}$")
+    second: str = Field(pattern=r"^[0-9]{5}$")
+    firstDay: datetime.date
+    secondDay: datetime.date
+    station: str = Field(pattern=r"^[A-Z0-9]{1,6}$")
+    preferences: Pref = Field(default_factory=Pref)
+
+
+@app.get("/api/trips")
+def list_trips(owner=Depends(session)):
+    _, data = store.read(owner)
+    return list(reversed(data.get("trips", {}).values()))
+
+
+@app.post("/api/trips")
+def watch_trip(body: Watch, owner=Depends(session)):
+    rev, data = store.read(owner)
+    trips = data.setdefault("trips", {})
+    if len(trips) >= TRIP_LIMIT:
+        raise HTTPException(400, "Remove a saved journey before adding another")
+    same = next(
+        (
+            t
+            for t in trips.values()
+            if (t["first"], t["second"], t["firstDay"], t["station"])
+            == (body.first, body.second, body.firstDay.isoformat(), body.station)
+        ),
+        None,
+    )
+    if same:
+        return same
+    t = {
+        "id": uid(),
+        **body.model_dump(mode="json"),
+        "created": now(),
+    }
+    check_trip(data, t, first=True)
+    trips[t["id"]] = t
+    commit(owner, rev, data)
+    return t
+
+
+@app.post("/api/trips/{tid}/check")
+def recheck_trip(tid: str, owner=Depends(session)):
+    rev, data = store.read(owner)
+    t = data.get("trips", {}).get(tid)
+    if not t:
+        raise HTTPException(404, "Journey not found")
+    if now() - t.get("checkedAt", 0) >= 60:
+        check_trip(data, t)
+        commit(owner, rev, data)
+    return t
+
+
+@app.delete("/api/trips/{tid}")
+def forget_trip(tid: str, owner=Depends(session)):
+    rev, data = store.read(owner)
+    if tid not in data.get("trips", {}):
+        raise HTTPException(404, "Journey not found")
+    del data["trips"][tid]
+    data["alerts"] = [a for a in data["alerts"] if a["journey"] != tid]
+    commit(owner, rev, data)
+    return {"ok": True}
+
+
+@app.get("/api/notifications")
+def notifications(owner=Depends(session)):
+    return state(owner)["alerts"]
+
+
+def trip_tick():
+    """Background checks for watched live connections that are due."""
+    for owner in store.due_keys(now()):
+        rev, data = store.read(owner)
+        changed = False
+        for t in data.get("trips", {}).values():
+            if t.get("due") and t["due"] <= now():
+                try:
+                    check_trip(data, t)
+                except Exception:
+                    logging.exception("Trip check failed")
+                    t.update(error="Check failed", due=now() + CHECK_EVERY)
+                changed = True
+        if changed:
+            try:
+                commit(owner, rev, data)
+            except HTTPException:
+                pass  # the traveller changed something; the next tick retries
+
+
+@app.get("/api/festivals")
+def festival_rush(day: datetime.date):
+    return festivals.around(day)
+
+
 @app.get("/api/live/{number}")
 def live(number: str, day: datetime.date, owner=Depends(session)):
-    return provider.lookup(number, day)
+    report = provider.lookup(number, day)
+    age = eta.report_age(report)
+    return {
+        **report.model_dump(),
+        "service": eta.service_status(report),
+        "position": eta.position(report),
+        "ageMin": age,
+        "stale": age is not None and age > 60,
+        "expected": eta.expected(report),
+    }
 
 
-@app.get("/api/train/{number}")
+@app.get("/api/train/{number}", dependencies=[Depends(require_demo)])
 def train(number: str, day: datetime.date):
     if (
         number not in services
@@ -357,7 +734,7 @@ def train(number: str, day: datetime.date):
     return instance(number, day)
 
 
-@app.post("/api/search")
+@app.post("/api/search", dependencies=[Depends(require_demo)])
 def find(q: Query):
     return search(q)
 
@@ -370,7 +747,11 @@ def get(data, jid):
 
 def commit(owner, rev, data):
     data["due"] = min(
-        (j["due"] for j in data["journeys"].values() if j.get("due")), default=None
+        [
+            *(j["due"] for j in data["journeys"].values() if j.get("due")),
+            *(t["due"] for t in data.get("trips", {}).values() if t.get("due")),
+        ],
+        default=None,
     )
     store.save(owner, rev, data)
 
@@ -446,8 +827,15 @@ def record(data, j, reason=None):
 @app.get("/api/state")
 def state(owner=Depends(session)):
     _, data = store.read(owner)
+    trips = list(reversed(data.get("trips", {}).values()))
+    if not demo_enabled():
+        # Alerts about simulated journeys stay hidden outside demo mode.
+        ids = {t["id"] for t in trips}
+        alerts = [a for a in data.get("alerts", []) if a["journey"] in ids]
+        return {**data, "journeys": [], "trips": trips, "alerts": alerts}
     return {
         **data,
+        "trips": trips,
         "journeys": [
             {**j, "route": evaluate(j)} for j in reversed(data["journeys"].values())
         ],
@@ -477,7 +865,7 @@ def new_journey(key, q):
     }
 
 
-@app.post("/api/journeys")
+@app.post("/api/journeys", dependencies=[Depends(require_demo)])
 def create(body: Create, owner=Depends(session)):
     rev, data = store.read(owner)
     if len(data["journeys"]) >= 12:
@@ -504,12 +892,33 @@ def delete(jid: str, owner=Depends(session)):
     return {"ok": True}
 
 
-@app.post("/api/journeys/{jid}/simulate")
+@app.get("/api/journeys/{jid}/risk", dependencies=[Depends(require_demo)])
+def journey_risk(jid: str, owner=Depends(session)):
+    route = evaluate(get(store.read(owner)[1], jid))
+    return {"risks": route["risks"], "weakest": route["weakest"]}
+
+
+@app.get("/api/journeys/{jid}/alternatives", dependencies=[Depends(require_demo)])
+def journey_alternatives(jid: str, owner=Depends(session)):
+    return evaluate(get(store.read(owner)[1], jid))["alternatives"]
+
+
+@app.get("/api/weather/routes/{jid}", dependencies=[Depends(require_demo)])
+def route_weather(jid: str, owner=Depends(session)):
+    route = evaluate(get(store.read(owner)[1], jid))
+    return [
+        {"train": leg["number"], "code": stop["code"], "weather": stop["weather"]}
+        for leg in route["legs"]
+        for stop in leg["stops"]
+    ]
+
+
+@app.post("/api/journeys/{jid}/simulate", dependencies=[Depends(require_demo)])
 def preview(jid: str, body: Preview, owner=Depends(session)):
     return evaluate(get(store.read(owner)[1], jid), body.scenario, body.pref)
 
 
-@app.post("/api/journeys/{jid}/switch")
+@app.post("/api/journeys/{jid}/switch", dependencies=[Depends(require_demo)])
 def switch(jid: str, body: Switch, owner=Depends(session)):
     rev, data = store.read(owner)
     j = get(data, jid)
@@ -539,9 +948,10 @@ def switch(jid: str, body: Switch, owner=Depends(session)):
 def preferences(p: Settings, owner=Depends(session)):
     rev, data = store.read(owner)
     data["preferences"] = p.model_dump()
-    for j in data["journeys"].values():
-        j["query"].update(p.model_dump(exclude={"alerts"}))
-        record(data, j)
+    if demo_enabled():
+        for j in data["journeys"].values():
+            j["query"].update(p.model_dump(exclude={"alerts"}))
+            record(data, j)
     commit(owner, rev, data)
     return p
 
@@ -754,7 +1164,7 @@ def dispatch(owner, jid, body):
     return True
 
 
-@app.post("/api/journeys/{jid}/events")
+@app.post("/api/journeys/{jid}/events", dependencies=[Depends(require_demo)])
 def update(jid: str, body: Event, owner=Depends(session)):
     if body.replay:
         raise HTTPException(422, "Start replays from the replay control")
@@ -765,7 +1175,7 @@ def update(jid: str, body: Event, owner=Depends(session)):
     return {"queued": bool(os.getenv("BUS"))}
 
 
-@app.post("/api/journeys/{jid}/replay")
+@app.post("/api/journeys/{jid}/replay", dependencies=[Depends(require_demo)])
 def play(jid: str, body: Play, owner=Depends(session)):
     """Run a scripted scenario or a replay through the normal event pipeline."""
     rev, data = store.read(owner)
@@ -826,6 +1236,10 @@ def forecast_check():
 
 
 def tick():
+    if not demo_enabled():
+        if provider.enabled():
+            trip_tick()
+        return
     for owner in store.due_keys(now()):
         _, data = store.read(owner)
         for j in data.get("journeys", {}).values():
@@ -847,6 +1261,8 @@ def tick():
 
 
 def worker(event, context):
+    if not demo_enabled():
+        return
     kind = event.get("detail-type")
     if event.get("source") == "fog.demo" and kind not in (None, "TrainStatusUpdated"):
         result = handle(kind, event["detail"])

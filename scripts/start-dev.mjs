@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -9,6 +10,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const web = join(root, "apps", "web");
 const python = join(root, ".venv", "Scripts", "python.exe");
 const vite = join(web, "node_modules", "vite", "bin", "vite.js");
+const frontendInstallStamp = join(web, "node_modules", ".fog-mode-install");
 const host = "127.0.0.1";
 const apiPort = 8014;
 const webPort = 5173;
@@ -96,9 +98,19 @@ try {
     install("uv.exe", ["sync", "--frozen", "--link-mode=copy"], root,
       "Backend setup failed. Install uv and check the output above.");
   }
-  if (!stopping && !existsSync(vite)) {
-    install("cmd.exe", ["/d", "/c", "npm ci"], web,
-      "Frontend setup failed. Install npm and check the output above.");
+  if (!stopping) {
+    // Vite can still be installed after a pull changes the dependencies.
+    const dependencyHash = createHash("sha256")
+      .update(readFileSync(join(web, "package.json")))
+      .update(readFileSync(join(web, "package-lock.json")))
+      .digest("hex");
+    const frontendReady = existsSync(vite) && existsSync(frontendInstallStamp)
+      && readFileSync(frontendInstallStamp, "utf8") === dependencyHash;
+    if (!frontendReady) {
+      install("cmd.exe", ["/d", "/c", "npm ci"], web,
+        "Frontend setup failed. Install npm and check the output above.");
+      writeFileSync(frontendInstallStamp, dependencyHash);
+    }
   }
   if (!stopping) {
     start("Backend", python, ["-m", "uvicorn", "backend.fog.main:app", "--host", host, "--port", String(apiPort)], root);

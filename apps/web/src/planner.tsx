@@ -3,7 +3,6 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
-  CalendarDays,
   CircleDot,
   MapPin,
   Search,
@@ -34,7 +33,8 @@ import {
   type Pref,
   type Journey,
 } from "./data";
-import { RailSearch } from "./rail";
+import { RailDesk, RailSearch, RailUnavailable } from "./rail";
+import { DateField } from "./date-field";
 import { Action, Art, Glide, Reveal } from "./interactions";
 import { MapView } from "./visual";
 function Station({
@@ -216,21 +216,14 @@ function Finder({
           value={q.destination}
           set={(destination) => set({ destination })}
         />
-        <label className="date">
-          <CalendarDays />
-          <span>
-            Journey date
-            <input
-              required
-              aria-label="Journey date"
-              type="date"
-              min={net.day}
-              max="2099-12-31"
-              value={q.day}
-              onChange={(e) => set({ day: e.target.value })}
-            />
-          </span>
-        </label>
+        <DateField
+          label="Journey date"
+          min={net.day}
+          max="2099-12-31"
+          value={q.day}
+          onChange={(e) => set({ day: e.target.value })}
+          required
+        />
         <button className="primary">
           <Search />
           {booked ? "Check trains" : "Search journeys"}
@@ -359,8 +352,10 @@ export function Home() {
     queryKey: ["demo", net.day],
     queryFn: () => api<Trip[]>("search", q),
     staleTime: 60000,
+    enabled: net.demo,
   });
   const trip = demo.data?.[0];
+  const weather = net.weather.CNB?.[7];
   return (
     <>
       <section className="hero">
@@ -387,90 +382,105 @@ export function Home() {
       <div className="wrap home">
         {net.live ? (
           <RailSearch home />
-        ) : (
+        ) : net.demo ? (
           <Finder initial={{ ...q, ...pref(state.preferences) }} home />
+        ) : (
+          <RailUnavailable />
         )}
         <div className="shortcut">
-          <Link to={net.live ? "/plan" : "/train"}>
+          <Link to={net.demo && net.live ? "/plan" : "/train"}>
             <TrainFront />
-            {net.live ? "Plan a demo journey" : "Explore demo trains"}
+            {net.demo
+              ? net.live
+                ? "Plan a demo journey"
+                : "Explore demo trains"
+              : "Track a train"}
             <ArrowRight />
           </Link>
-          <Link to="/plan?trains=10101%2C10202&via=CNB">
+          <Link
+            to={
+              net.demo
+                ? "/plan?trains=10101%2C10202&via=CNB"
+                : "/plan?connection=1"
+            }
+          >
             <Ticket />
-            Monitor a demo booking
+            {net.demo ? "Monitor a demo booking" : "Check a connection"}
           </Link>
-          <Link to="/journeys">
-            <Radio />
-            {state.journeys.length
-              ? state.journeys.length + " monitored"
-              : "My journeys"}
-          </Link>
-        </div>
-        <section className="demo">
-          <div className="split">
-            <h2>Try a demo journey</h2>
-            <span className="source">
-              <CloudFog /> Simulated data
-            </span>
-          </div>
-          {trip ? (
-            <div className="ticket panel">
-              <Art kind="train" />
-              <div className="mini">
-                <strong>New Delhi</strong>
-                <small>NDLS · {clock(trip.legs[0].start.scheduled)}</small>
-              </div>
-              <div className="track">
-                <span>Kanpur Central</span>
-                <div>
-                  <i />
-                </div>
-                <small>1 transfer</small>
-              </div>
-              <div className="mini">
-                <strong>Lucknow</strong>
-                <small>LKO · {clock(trip.legs.at(-1)!.end.scheduled)}</small>
-              </div>
-              <div className="protection">
-                <ShieldCheck />
-                <div>
-                  <strong>{weakest(trip)?.buffer} min buffer</strong>
-                  <small>Connection margin</small>
-                </div>
-              </div>
-              <Action
-                className="secondary"
-                pending={busy}
-                onClick={() => save(q, trip.key)}
-              >
-                <Play />
-                Start demo
-              </Action>
-            </div>
-          ) : demo.isError ? (
-            <button onClick={() => demo.refetch()}>Retry demo</button>
-          ) : (
-            <div className="skeleton" />
+          {net.demo && (
+            <Link to="/journeys">
+              <Radio />
+              {state.journeys.length
+                ? state.journeys.length + " monitored"
+                : "My journeys"}
+            </Link>
           )}
-          <p>
-            Try a fog delay to see how much time remains after the platform walk
-            and compare later trains.
-          </p>
-        </section>
+        </div>
+        {net.demo && (
+          <section className="demo">
+            <div className="split">
+              <h2>Try a demo journey</h2>
+              <span className="source">
+                <CloudFog /> Simulated data
+              </span>
+            </div>
+            {trip ? (
+              <div className="ticket panel">
+                <Art kind="train" />
+                <div className="mini">
+                  <strong>New Delhi</strong>
+                  <small>NDLS · {clock(trip.legs[0].start.scheduled)}</small>
+                </div>
+                <div className="track">
+                  <span>Kanpur Central</span>
+                  <div>
+                    <i />
+                  </div>
+                  <small>1 transfer</small>
+                </div>
+                <div className="mini">
+                  <strong>Lucknow</strong>
+                  <small>LKO · {clock(trip.legs.at(-1)!.end.scheduled)}</small>
+                </div>
+                <div className="protection">
+                  <ShieldCheck />
+                  <div>
+                    <strong>{weakest(trip)?.buffer} min buffer</strong>
+                    <small>Connection margin</small>
+                  </div>
+                </div>
+                <Action
+                  className="secondary"
+                  pending={busy}
+                  onClick={() => save(q, trip.key)}
+                >
+                  <Play />
+                  Start demo
+                </Action>
+              </div>
+            ) : demo.isError ? (
+              <button onClick={() => demo.refetch()}>Retry demo</button>
+            ) : (
+              <div className="skeleton" />
+            )}
+            <p>
+              Try a fog delay to see how much time remains after the platform
+              walk and compare later trains.
+            </p>
+          </section>
+        )}
         <div className="stationBriefs">
           <Link className="brief" to="/weather">
             <Art kind="fog" />
             <div>
               <small>
-                {net.weather.CNB[7].source === "Open-Meteo"
-                  ? "Forecast"
-                  : "Sample"}{" "}
-                · Kanpur Central at 07:00
+                Kanpur Central at 07:00
+                {weather?.source === "Sample" && " · Sample"}
               </small>
               <h3>
-                {net.weather.CNB[7].condition} · {net.weather.CNB[7].visibility}{" "}
-                m
+                {weather
+                  ? weather.condition + " · " + weather.visibility + " m"
+                  : "Forecast unavailable"}
               </h3>
               Check visibility <ArrowRight />
             </div>
@@ -478,8 +488,13 @@ export function Home() {
           <Link className="brief" to="/disruptions">
             <Art kind="alert" />
             <div>
-              <small>Demo · Station notices</small>
-              <h3>{net.events[0].title}</h3>View disruptions <ArrowRight />
+              <small>
+                {net.demo
+                  ? "Demo · Station notices"
+                  : "Railway and weather advisories"}
+              </small>
+              <h3>{net.events[0]?.title || "Check official updates"}</h3>View
+              disruptions <ArrowRight />
             </div>
           </Link>
         </div>
@@ -488,6 +503,17 @@ export function Home() {
   );
 }
 export function Planner() {
+  const { net } = useApp();
+  if (net.demo) return <DemoPlanner />;
+  return (
+    <div className="wrap page">
+      <h1>Journey planner</h1>
+      {net.live ? <RailDesk planner /> : <RailUnavailable />}
+    </div>
+  );
+}
+
+function DemoPlanner() {
   const [url] = useSearchParams(),
     { net, state, busy } = useApp(),
     save = useSave();

@@ -118,15 +118,12 @@ main {
     linear-gradient(90deg, #05122ad9, #0b205c38 52%, transparent 76%);
 }
 .hero h1 {
-  letter-spacing: -0.043em;
+  letter-spacing: -0.04em;
   font-weight: 790;
   margin: 14px 0 18px;
 }
 .hero h1 span {
-  background: linear-gradient(100deg, #bcfaff, #63e2ff 48%, #95baff 95%);
-  background-clip: text;
-  color: transparent;
-  padding: 0 0.03em 0.11em 0;
+  color: #9fe9ff;
 }
 .hero p {
   max-width: 25em;
@@ -337,7 +334,6 @@ main {
 }
 .dropdown {
   padding: 8px;
-  box-shadow: 0 20px 35px #01071755;
 }
 .dropdown p {
   padding: 0 10px;
@@ -636,37 +632,26 @@ main {
   font-size: 0.86rem;
 }
 .quick {
-  position: relative;
   display: flex;
-  align-items: center;
-}
-.quick > button {
-  color: var(--ink);
-  width: 40px;
-  border-radius: 50%;
+  justify-content: flex-end;
+  padding-bottom: 12px;
 }
 .quick form {
-  position: absolute;
   display: flex;
   border-radius: 26px;
   background: var(--panel);
   border: 1px solid var(--ice);
-  z-index: 4;
-  right: -1px;
   align-items: center;
   gap: 6px;
   padding: 0 9px 0 15px;
-  width: min(415px, 80vw);
+  width: min(415px, 100%);
   height: 47px;
   box-shadow: 0 5px 32px #0005;
-  transform-origin: right;
-  animation: unroll 0.33s var(--ease);
 }
 .quick form > svg {
   width: 20px;
   color: var(--ice);
   flex: none;
-  animation: slideIcon 0.33s var(--ease);
 }
 .quick input:not([type="checkbox"], [type="range"]) {
   background: none;
@@ -678,19 +663,6 @@ main {
 .quick form button {
   width: 38px;
   flex: none;
-}
-@keyframes unroll {
-  from {
-    clip-path: inset(0 calc(0%) 0 calc(100% - 46px) round 28px);
-  }
-  to {
-    clip-path: inset(0 0 0 0 round 28px);
-  }
-}
-@keyframes slideIcon {
-  from {
-    transform: translateX(min(365px, calc(80vw - 46px))) rotate(55deg);
-  }
 }
 .progressBtn {
   position: relative;
@@ -963,22 +935,12 @@ main {
     gap: 0;
   }
   .tools > a,
-  .tools > button,
-  .quick > button {
+  .tools > button {
     width: 32px;
   }
   .tools .avatar {
     width: 32px;
     height: 32px;
-  }
-  .quick form {
-    position: fixed;
-    left: 4%;
-    width: 92%;
-    top: 10px;
-  }
-  .quick form > svg {
-    animation: none;
   }
   .finder {
     padding: 14px;

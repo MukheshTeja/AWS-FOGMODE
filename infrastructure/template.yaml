@@ -2,6 +2,10 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: Fog Mode isolated simulation and manual Amplify hosting
 Parameters:
+  EnableDemo:
+    Type: String
+    Default: '0'
+    AllowedValues: ['0', '1']
   DemoOwner:
     Type: String
     Default: ''
@@ -21,6 +25,7 @@ Globals:
       Variables:
         FOG_TABLE: !Ref State
         BUS: !Ref Bus
+        FOG_DEMO: !Ref EnableDemo
 Resources:
   Web:
     Type: AWS::Amplify::App
@@ -28,7 +33,7 @@ Resources:
       Name: !Sub '${AWS::StackName}-web'
       Platform: WEB
       CustomRules:
-        - Source: '</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|svg|woff|woff2|map|json|webp)$)([^.]+$)/>'
+        - Source: '</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|svg|woff|woff2|map|json|webmanifest|webp)$)([^.]+$)/>'
           Target: /index.html
           Status: '200'
   Branch:

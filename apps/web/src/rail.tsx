@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
   ArrowRight,
-  CalendarDays,
   CircleDot,
   Clock3,
   MapPin,
@@ -19,7 +23,10 @@ import {
 import { api, duration, mins, pref, stamp, useApp, type Risk } from "./data";
 import { Action, Art, Glide, Reveal } from "./interactions";
 import { Level } from "./visual";
-import { FogMap, bandLabel, fogColor, fogLabel, type FogStop } from "./fogmap";
+import { bandLabel, fogColor, fogLabel, type FogStop } from "./fog-forecast";
+import { DateField, formatDate } from "./date-field";
+
+const FogMap = lazy(() => import("./fogmap"));
 
 type Station = { name: string; code: string; state?: string };
 type TrainHit = {
@@ -83,6 +90,18 @@ type Running = {
     distanceKm: number | null;
     platform: string | number | null;
   }[];
+  service?:
+    "Running" | "Cancelled" | "Diverted" | "Rescheduled" | "Not started";
+  position?: string;
+  ageMin?: number | null;
+  stale?: boolean;
+  expected?: {
+    stationName: string;
+    kind: "Reported" | "Expected";
+    delay: number | null;
+    low: number | null;
+    high: number | null;
+  }[];
 };
 type Quote = {
   fares: {
@@ -139,7 +158,7 @@ function Source() {
     </span>
   );
 }
-function StationField({
+export function StationField({
   label,
   value,
   onChange,
@@ -167,6 +186,7 @@ function StationField({
     show(false);
   }
   const query = text.trim();
+  const showSuggestions = open && query.length >= 2;
   const rows = query === term ? matches.data || [] : [];
   const waiting = query !== term || matches.isFetching;
   return (
@@ -200,7 +220,7 @@ function StationField({
             }}
             onKeyDown={(e) => {
               if (e.key === "Escape") e.currentTarget.blur();
-              if (e.key === "Enter") {
+              if (e.key === "Enter" && showSuggestions) {
                 e.preventDefault();
                 const exact = rows.find(
                   (s) =>
@@ -217,9 +237,9 @@ function StationField({
             }}
           />
         </span>
-        <b>{value.code}</b>
+        {value.code && <b>{value.code}</b>}
       </label>
-      {open && (
+      {showSuggestions && (
         <div className="dropdown">
           {rows.map((s, i) => (
             <button type="button" key={s.code + i} onClick={() => select(s)}>
@@ -230,14 +250,12 @@ function StationField({
           {!rows.length && (
             <>
               <p role="status">
-                {query.length < 2
-                  ? "Type a station name or code"
-                  : waiting
-                    ? "Searching stations…"
-                    : matches.error?.message ||
-                      "No matching stations. Try a different name or code."}
+                {waiting
+                  ? "Searching stations…"
+                  : matches.error?.message ||
+                    "No matching stations. Try a different name or code."}
               </p>
-              {query.length >= 2 && !waiting && matches.isError && (
+              {!waiting && matches.isError && (
                 <button
                   type="button"
                   onClick={() => {
@@ -258,11 +276,15 @@ function StationField({
 
 export function RailSearch({
   home = false,
+  planner = false,
+  trackOnly = false,
   pending = false,
   failed = false,
   refresh,
 }: {
   home?: boolean;
+  planner?: boolean;
+  trackOnly?: boolean;
   pending?: boolean;
   failed?: boolean;
   refresh?: () => void;
@@ -270,8 +292,20 @@ export function RailSearch({
   const { net } = useApp(),
     go = useNavigate(),
     [url] = useSearchParams();
-  const [tab, mode] = useState(url.has("first") ? 2 : url.has("find") ? 1 : 0);
+  const { id } = useParams();
+  const [tab, mode] = useState(
+    trackOnly
+      ? 1
+      : url.has("first") || url.has("connection")
+        ? 2
+        : url.has("find") || id
+          ? 1
+          : 0,
+  );
   const [day, date] = useState(validDate(url.get("day"), net.day));
+  const [secondDay, setSecondDay] = useState(
+    validDate(url.get("secondDay"), day),
+  );
   const init = (k: string, code: string) => {
     const c = url.get(k) || code;
     return { name: net.stations[c]?.name || c, code: c };
@@ -282,11 +316,15 @@ export function RailSearch({
   function route(fields: Record<string, string>) {
     const query = params(fields);
     if (!home && query === url.toString()) refresh?.();
-    else go("/train?" + query);
+    else
+      go(
+        (tab !== 1 && (planner || (home && !net.demo)) ? "/plan?" : "/train?") +
+          query,
+      );
   }
   return (
     <form
-      className="finder panel railForm"
+      className={"finder panel railForm" + (trackOnly ? " track-only" : "")}
       onSubmit={(e) => {
         e.preventDefault();
         warn("");
@@ -369,7 +407,7 @@ export function RailSearch({
                 minLength={2}
                 maxLength={48}
                 placeholder="12557 or Sapt Kranti"
-                defaultValue={url.get("find") || ""}
+                defaultValue={url.get("find") || id || ""}
               />
             </span>
           </label>
@@ -409,36 +447,30 @@ export function RailSearch({
             </label>
           </>
         )}
-        <label className={tab === 2 ? "" : "date"}>
-          {tab !== 2 && <CalendarDays />}
-          <span>
-            {["Boarding date", "Train start date", "First train starts"][tab]}
-            <input
-              type="date"
-              required
-              value={day}
-              min={shift(net.day, -3)}
-              max={shift(net.day, 120)}
-              onChange={(e) => date(e.target.value)}
-            />
-          </span>
-        </label>
+        <DateField
+          label={
+            ["Boarding date", "Train start date", "First train starts"][tab]
+          }
+          value={day}
+          min={shift(net.day, -3)}
+          max={shift(net.day, 120)}
+          onChange={(e) => date(e.target.value)}
+          required
+        />
         {tab === 2 && (
-          <label>
-            Second train starts
-            <input
-              name="secondDay"
-              type="date"
-              required
-              min={shift(net.day, -3)}
-              max={shift(net.day, 120)}
-              defaultValue={url.get("secondDay") || day}
-            />
-          </label>
+          <DateField
+            name="secondDay"
+            label="Second train starts"
+            value={secondDay}
+            min={shift(net.day, -3)}
+            max={shift(net.day, 120)}
+            onChange={(e) => setSecondDay(e.target.value)}
+            required
+          />
         )}
         <Action pending={pending} failed={failed}>
           <Search />
-          {["Search trains", "Look up train", "Check transfer"][tab]}
+          {["Search trains", "Find train", "Check transfer"][tab]}
         </Action>
       </div>
       {error && (
@@ -489,7 +521,7 @@ function Between({ rows, day }: { rows: Match[]; day: string }) {
         </select>
       </div>
       <p>
-        Provider timetable for {day}. Check running status before departure.
+        Timetable for {formatDate(day)}. Check running status before departure.
       </p>
       {list.map((r, i) => (
         <article className="railRow panel" key={r.trainNo + i}>
@@ -583,7 +615,7 @@ function RoutePlot({ number, day }: { number: string; day: string }) {
         </label>
         <small style={{ color: fogColor[current.level] }}>
           {bandLabel[current.level]} · {fogLabel(current)} ·{" "}
-          {current.time.replace("T", " ")} IST
+          {formatDate(current.time.slice(0, 10))} {current.time.slice(11)} IST
         </small>
         <small>
           {fog.data?.source} · Not an official warning. Weather data by{" "}
@@ -596,7 +628,14 @@ function RoutePlot({ number, day }: { number: string; day: string }) {
           .
         </small>
       </div>
-      <FogMap stops={stops} selected={selected} onSelect={select} />
+      <Suspense fallback={<p role="status">Loading route map…</p>}>
+        <FogMap
+          stops={stops}
+          forecasts={stops}
+          selected={selected}
+          onSelect={select}
+        />
+      </Suspense>
     </section>
   );
 }
@@ -617,7 +656,8 @@ function ScheduleList({ train, day }: { train: Schedule; day: string }) {
           <div>
             <strong>{s.name}</strong>
             <small>
-              {s.code} · {shift(day, s.arrivalDayOffset ?? s.dayOffset)}
+              {s.code} ·{" "}
+              {formatDate(shift(day, s.arrivalDayOffset ?? s.dayOffset))}
             </small>
           </div>
           <span>{s.arrival || "—"}</span>
@@ -633,11 +673,81 @@ function ScheduleList({ train, day }: { train: Schedule; day: string }) {
       ))}
       {train.convertedAt && (
         <small>
-          Timetable version dated {train.convertedAt.slice(0, 10)} · Verify
-          service changes.
+          Timetable version dated {formatDate(train.convertedAt.slice(0, 10))} ·
+          Verify service changes.
         </small>
       )}
     </div>
+  );
+}
+
+function DelayChart({ rows }: { rows: NonNullable<Running["expected"]> }) {
+  const shown = rows.filter((r) => r.delay != null);
+  if (shown.length < 2) return null;
+  const top = Math.max(15, ...shown.map((r) => r.high ?? r.delay ?? 0));
+  const w = 100 / rows.length;
+  const y = (v: number) => 100 - (Math.max(0, v) / top) * 100;
+  return (
+    <figure className="delay-chart">
+      <figcaption>
+        <strong>Delay along the route</strong>
+        <span>
+          <i className="dot-reported" /> Reported <i className="dot-expected" />{" "}
+          Expected range
+        </span>
+      </figcaption>
+      <svg
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        role="img"
+        aria-label="Reported and expected delay at each stop"
+      >
+        {rows.map((r, i) =>
+          r.delay == null ? null : r.kind === "Reported" ? (
+            <rect
+              key={i}
+              className="bar-reported"
+              x={i * w + w * 0.2}
+              width={w * 0.6}
+              y={y(r.delay)}
+              height={100 - y(r.delay)}
+            >
+              <title>
+                {r.stationName}: {r.delay} min late
+              </title>
+            </rect>
+          ) : (
+            <g key={i}>
+              <rect
+                className="bar-range"
+                x={i * w + w * 0.2}
+                width={w * 0.6}
+                y={y(r.high ?? r.delay)}
+                height={Math.max(1, y(r.low ?? r.delay) - y(r.high ?? r.delay))}
+              />
+              <rect
+                className="bar-likely"
+                x={i * w + w * 0.2}
+                width={w * 0.6}
+                y={y(r.delay) - 0.8}
+                height={1.6}
+              />
+              <title>
+                {r.stationName}: about {r.delay} min late ({r.low}–{r.high})
+              </title>
+            </g>
+          ),
+        )}
+      </svg>
+      <div className="delay-chart-axis" aria-hidden="true">
+        <small>{rows[0].stationName}</small>
+        <small>{rows[rows.length - 1].stationName}</small>
+      </div>
+      <small className="delay-chart-note">
+        Expected delays are estimates from the latest report, not official
+        predictions. The range widens further down the line.
+      </small>
+    </figure>
   );
 }
 
@@ -675,7 +785,26 @@ function RunningList({ data: r }: { data: Running }) {
           {r.lastUpdated || r.updatedAt || "Unavailable"}
         </div>
       </div>
-      {old && <p className="Moderate">This report is more than an hour old.</p>}
+      {r.service && !["Running", "Not started"].includes(r.service) && (
+        <p className="service-alert" role="alert">
+          <strong>{r.service}.</strong>{" "}
+          {r.service === "Cancelled"
+            ? "The railway reports this train as cancelled. Look for another train and confirm on NTES."
+            : r.service === "Diverted"
+              ? "This train is running on a different route. Some stops may be skipped."
+              : "This train will start later than its timetable."}
+        </p>
+      )}
+      {(old || r.stale) && (
+        <p className="Moderate">
+          This report is more than an hour old, so positions and delays may have
+          changed.
+        </p>
+      )}
+      {r.position && r.position !== "Reported at a station" && (
+        <p className="search-coverage">{r.position}.</p>
+      )}
+      {r.expected && <DelayChart rows={r.expected} />}
       {current >= 0 && (
         <progress
           aria-label="Reported route progress"
@@ -708,9 +837,19 @@ function RunningList({ data: r }: { data: Running }) {
           </div>
           <span>{s.arrives || "—"}</span>
           <span>{s.departs || "—"}</span>
-          <small className={s.delayMin && s.delayMin > 0 ? "High" : ""}>
-            {mins(s.delayMin)}
-          </small>
+          {r.expected?.[i]?.kind === "Expected" &&
+          r.expected[i].delay != null ? (
+            <small className="expected-delay" title="Estimate">
+              ≈ {mins(r.expected[i].delay)}
+              <span>
+                {r.expected[i].low}–{r.expected[i].high} min
+              </span>
+            </small>
+          ) : (
+            <small className={s.delayMin && s.delayMin > 0 ? "High" : ""}>
+              {mins(s.delayMin)}
+            </small>
+          )}
           <small>{s.distanceKm ?? "—"} km</small>
         </div>
       ))}
@@ -822,19 +961,16 @@ function Fares({ train, day }: { train: Schedule; day: string }) {
             fares.data && (
               <>
                 <div className="fields">
-                  <label>
-                    Seat availability · Future boarding dates only
-                    <input
-                      type="date"
-                      required
-                      min={earliest}
-                      value={date}
-                      onChange={(e) => {
-                        change(e.target.value);
-                        pick("");
-                      }}
-                    />
-                  </label>
+                  <DateField
+                    label="Future boarding date"
+                    value={date}
+                    min={earliest}
+                    required
+                    onChange={(e) => {
+                      change(e.target.value);
+                      pick("");
+                    }}
+                  />
                 </div>
                 {fares.data.fares.length === 0 && (
                   <p>No fares available for this segment.</p>
@@ -890,7 +1026,7 @@ function Fares({ train, day }: { train: Schedule; day: string }) {
                           )}
                           {seats.data.availability.map((s) => (
                             <div className="alt split" key={s.date}>
-                              {s.date}
+                              {formatDate(s.date)}
                               <strong
                                 className={
                                   s.type === "AVAILABLE" ? "Low" : "Moderate"
@@ -938,7 +1074,7 @@ function Details({ train, day }: { train: Schedule; day: string }) {
             {train.totalDistance ?? "—"} km · {train.stations.length} stops
           </strong>
           <small>
-            Start date {day} · {weekday}
+            Start date {formatDate(day)} · {weekday}
           </small>
         </div>
         <RunDays days={train.runningDays} />
@@ -1050,10 +1186,26 @@ function Comparison({ data: c }: { data: Connection }) {
   );
 }
 
-export function RailDesk() {
+export function RailUnavailable() {
+  return (
+    <div className="panel">
+      <h2>Train information unavailable</h2>
+      <p>
+        A connected railway provider is required to search timetables and
+        running reports.
+      </p>
+      <a href="https://enquiry.indianrail.gov.in/ntes/">
+        Check trains on NTES ↗
+      </a>
+    </div>
+  );
+}
+
+export function RailDesk({ planner = false }: { planner?: boolean }) {
   const [url] = useSearchParams(),
     { net, state } = useApp();
-  const number = url.get("find")?.trim() || "",
+  const { id } = useParams();
+  const number = url.get("find")?.trim() || id || "",
     day = validDate(url.get("day"), net.day);
   const origin = url.get("origin") || "",
     destination = url.get("destination") || "";
@@ -1096,6 +1248,8 @@ export function RailDesk() {
     <>
       <RailSearch
         key={url.toString()}
+        planner={planner}
+        trackOnly={!net.demo && !origin && !query.first}
         pending={!!result?.isFetching}
         failed={result?.isError}
         refresh={() => result?.refetch()}
@@ -1106,8 +1260,8 @@ export function RailDesk() {
           <div>
             <h2>Follow a train from its first stop</h2>
             <p>
-              Search by station, train name or number. Open a service for the
-              timetable, running report, fares and seats.
+              Enter a train name or number to see its timetable and latest
+              running report.
             </p>
           </div>
         </div>
@@ -1155,9 +1309,8 @@ export function RailDesk() {
         </Reveal>
       )}
       <p className="providerNote">
-        Public train information via irctc.dev · Times in IST · Confirm travel
-        on <a href="https://enquiry.indianrail.gov.in/ntes/">NTES</a>. Lookups
-        are separate from simulated journeys.
+        Times in IST. Confirm travel on{" "}
+        <a href="https://enquiry.indianrail.gov.in/ntes/">NTES</a>.
       </p>
     </>
   );
