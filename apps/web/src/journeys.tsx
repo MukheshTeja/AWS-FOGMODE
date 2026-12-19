@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Play,
   Square,
+  Route as RouteIcon,
 } from "lucide-react";
 import {
   api,
@@ -28,8 +29,29 @@ import {
 } from "./data";
 import { Level, MapView, Timeline } from "./visual";
 import { Preferences } from "./planner";
+import { formatDate } from "./date-field";
+import { WatchedTrips } from "./trips";
 export function Journeys() {
   const { state, net } = useApp();
+  if (!net.demo)
+    return (
+      <div className="wrap page">
+        <header className="travel-heading split">
+          <div>
+            <h1>My journeys</h1>
+            <p>
+              Connections you watch are re-checked every 15 minutes while Fog
+              Mode is running.
+            </p>
+          </div>
+          <Link className="primary" to="/plan?connection=1">
+            <Plus />
+            Watch a connection
+          </Link>
+        </header>
+        <WatchedTrips heading={false} />
+      </div>
+    );
   return (
     <div className="wrap page">
       <div className="split">
@@ -40,11 +62,16 @@ export function Journeys() {
         </Link>
       </div>
       {!state.journeys.length && (
-        <div className="panel">
+        <div className="panel empty-state">
+          <span className="art" aria-hidden="true">
+            <RouteIcon strokeWidth={1.75} />
+          </span>
           <h2>No journeys yet</h2>
-          <Link to="/">Try a demo journey</Link>
+          <p>Plan a trip or start a demo to see each change checked.</p>
+          <Link to="/">Try a demo journey →</Link>
         </div>
       )}
+      {!!state.trips?.length && <WatchedTrips />}
       {state.journeys.map((j) => (
         <Link
           className="panel split journey"
@@ -57,7 +84,8 @@ export function Journeys() {
               {net.stations[j.query.destination].name}
             </h3>
             <small>
-              {j.query.day} · {j.route.legs.map((l) => l.number).join(" → ")} ·{" "}
+              {formatDate(j.query.day)} ·{" "}
+              {j.route.legs.map((l) => l.number).join(" → ")} ·{" "}
               {j.scenario.kind}
               {j.replay && !j.replay.done && " · " + j.replay.mode + " running"}
             </small>
@@ -226,7 +254,7 @@ function Monitor({ j }: { j: Journey }) {
         </button>
       </div>
       <p>
-        {j.query.day} · {j.query.profile} · Scheduled arrival{" "}
+        {formatDate(j.query.day)} · {j.query.profile} · Scheduled arrival{" "}
         {clock(last.scheduled)} · ETA{" "}
         {route.risks.some((r) => r.buffer === null || r.buffer < 0)
           ? "uncertain · check your connection"

@@ -6,7 +6,10 @@ import { vi } from "vitest";
 import { Context, type Network, type State } from "../data";
 import fixtures from "./fixtures.json";
 
-export const network = fixtures.network as unknown as Network;
+export const network = {
+  ...fixtures.network,
+  demo: true,
+} as unknown as Network;
 export const state = fixtures.state as unknown as State;
 export const replays = fixtures.replays;
 

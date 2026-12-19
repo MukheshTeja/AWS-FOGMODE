@@ -32,6 +32,36 @@ def advance(monkeypatch, seconds):
     main.tick()
 
 
+def test_live_mode_excludes_demo_data(api, monkeypatch):
+    headers = guest(api)
+    demo = journey(api, headers)
+    monkeypatch.delenv("FOG_DEMO")
+
+    assert api.post("/api/auth/demo").status_code == 404
+    assert api.get("/api/replays").status_code == 404
+    assert api.post("/api/search", json=trip()["query"]).status_code == 404
+    assert (
+        api.post(
+            f"/api/journeys/{demo['id']}/replay",
+            headers=headers,
+            json={"version": 1, "tape": "fog-morning"},
+        ).status_code
+        == 404
+    )
+    network = api.get("/api/network").json()
+    assert network["demo"] is False
+    assert network["services"] == {} and network["events"] == []
+    assert network["weatherSource"] == "Unavailable"
+    assert all(
+        value is None for hours in network["weather"].values() for value in hours
+    )
+    state = api.get("/api/state", headers=headers).json()
+    assert state["journeys"] == state["alerts"] == []
+
+    monkeypatch.setenv("FOG_DEMO", "1")
+    assert current(api, headers)["id"] == demo["id"]
+
+
 def play(api, monkeypatch, headers, tape):
     j = journey(api, headers)
     path = "/api/journeys/" + j["id"] + "/replay"
@@ -73,6 +103,7 @@ def test_cancelled_connection_script(api, monkeypatch):
     assert alerts[0]["reason"] == "Cancellation"
     assert "Backup train" in alerts[0]["message"]
 
+
 def test_cancelled_run_stays_excluded_after_switch(api, monkeypatch):
     headers = guest(api)
     j, levels = play(api, monkeypatch, headers, "cancelled-connection")
@@ -98,6 +129,7 @@ def test_cancelled_run_stays_excluded_after_switch(api, monkeypatch):
         for leg in updated["route"]["alternatives"]
         for leg in leg["legs"]
     )
+
 
 def test_replay_and_history(api, monkeypatch):
     headers = guest(api)

@@ -1,8 +1,8 @@
-"""Open-Meteo hourly forecast for the demo stations, keyed by IST hour.
+"""Open-Meteo hourly forecast for selected stations, keyed by IST hour.
 
 One multi-point request covers every station for yesterday through the next six
 days. Results are cached for 30 minutes; a failure is cached for 5 minutes so a
-slow upstream never stalls every request. Callers fall back to the sample model.
+slow upstream never stalls every request.
 """
 
 import os
@@ -14,12 +14,25 @@ import httpx
 
 IST = timezone(timedelta(hours=5, minutes=30))
 URL = "https://api.open-meteo.com/v1/forecast"
+CUSTOMER_URL = "https://customer-api.open-meteo.com/v1/forecast"
 lock = Lock()
 cache = {"expires": 0.0, "grid": None, "fetched": None}
 
 
 def enabled():
     return os.getenv("WEATHER_LIVE", "1") != "0"
+
+
+def request(params, *, timeout):
+    key = os.getenv("OPEN_METEO_API_KEY")
+    if key:
+        params = {**params, "apikey": key}
+    return httpx.get(
+        CUSTOMER_URL if key else URL,
+        params=params,
+        timeout=timeout,
+        follow_redirects=False,
+    )
 
 
 def condition(visibility):
@@ -43,9 +56,8 @@ def band(visibility):
 
 def fetch(stations):
     codes = list(stations)
-    response = httpx.get(
-        URL,
-        params={
+    response = request(
+        {
             "latitude": ",".join(f"{stations[c]['lat']:.3f}" for c in codes),
             "longitude": ",".join(f"{stations[c]['lon']:.3f}" for c in codes),
             "hourly": "visibility,temperature_2m,weather_code",
@@ -54,7 +66,6 @@ def fetch(stations):
             "forecast_days": 7,
         },
         timeout=6,
-        follow_redirects=False,
     )
     response.raise_for_status()
     body = response.json()

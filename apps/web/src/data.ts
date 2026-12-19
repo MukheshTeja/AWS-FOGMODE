@@ -17,6 +17,13 @@ export type Weather = {
   condition: string;
   source: "Open-Meteo" | "Sample";
   time?: string;
+  humidity?: number | null;
+  dewPoint?: number | null;
+  dewGap?: number | null;
+  wind?: number | null;
+  rain?: number | null;
+  cloud?: number | null;
+  fogHint?: "Fog likely" | "Fog possible" | null;
 };
 export type Stop = {
   code: string;
@@ -40,6 +47,8 @@ export type Train = {
 };
 export type Leg = Train & { start: Stop; end: Stop };
 export type Risk = {
+  chance?: number | null;
+  range?: { low: number; likely: number; high: number } | null;
   score: number | null;
   level: string;
   station: string;
@@ -87,7 +96,7 @@ export type Journey = {
   replay?: Replay | null;
   history?: { at: number; scenario: Scenario }[];
 };
-type Notice = {
+export type Notice = {
   id: string;
   journey: string;
   level: string;
@@ -97,13 +106,41 @@ type Notice = {
   read: boolean;
   mode?: string;
 };
+export type WatchedTrip = {
+  id: string;
+  first: string;
+  second: string;
+  firstDay: string;
+  secondDay: string;
+  station: string;
+  stationName?: string;
+  preferences: Pref;
+  created: number;
+  checkedAt?: number;
+  error?: string | null;
+  level?: string;
+  summary?: {
+    live: boolean;
+    chance: number | null;
+    margin: number | null;
+    level: string;
+    walk: number;
+    platform: string;
+    arrival: number;
+    departure: number;
+    sources: string[];
+  };
+  history?: { at: number; margin: number | null; chance: number | null }[];
+};
 export type State = {
   name: string | null;
   preferences: Pref & { alerts: boolean };
   journeys: Journey[];
+  trips?: WatchedTrip[];
   alerts: Notice[];
 };
 export type Network = {
+  demo: boolean;
   live: boolean;
   day: string;
   updated: number;
@@ -113,8 +150,8 @@ export type Network = {
     string,
     { name: string; stops: { code: string }[]; days: number[] }
   >;
-  weather: Record<string, Weather[]>;
-  weatherSource: "Open-Meteo" | "Sample" | "Mixed";
+  weather: Record<string, (Weather | null)[]>;
+  weatherSource: "Open-Meteo" | "Sample" | "Mixed" | "Unavailable";
   weatherUpdated: number | null;
   events: {
     title: string;
@@ -263,6 +300,41 @@ export function useNetwork(day = "") {
     staleTime: 60000,
   });
 }
+export type StationWeather = {
+  day: string;
+  stations: {
+    code: string;
+    name: string;
+    lat: number;
+    lon: number;
+    personal: boolean;
+  }[];
+  weather: Record<string, (Weather | null)[]>;
+  weatherSource: Network["weatherSource"];
+  updated: number;
+};
+export function useStationWeather(day = "") {
+  return useQuery({
+    queryKey: ["station-weather", day],
+    queryFn: () =>
+      api<StationWeather>(
+        "weather/stations" + (day ? "?day=" + encodeURIComponent(day) : ""),
+      ),
+    staleTime: 60000,
+  });
+}
+/** Remember stations the traveller searched or changes at, for their weather page. */
+export function rememberStations(stations: { code: string; name: string }[]) {
+  const valid = stations.filter(
+    (s) => /^[A-Z0-9]{1,6}$/.test(s.code) && s.name.trim().length >= 2,
+  );
+  if (valid.length)
+    api("places", {
+      stations: valid
+        .slice(0, 3)
+        .map((s) => ({ code: s.code, name: s.name.trim().slice(0, 60) })),
+    }).catch(() => undefined);
+}
 export const Context = createContext<{
   net: Network;
   state: State;
@@ -282,8 +354,9 @@ export const clock = (m: number | null) =>
 export const stamp = (s: number) =>
   new Date(s * 1000).toLocaleString("en-GB", {
     timeZone: "Asia/Kolkata",
-    day: "numeric",
-    month: "short",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   });

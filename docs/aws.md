@@ -46,7 +46,7 @@ sam build --use-container -t infrastructure/template.yaml
 sam deploy --guided --confirm-changeset --stack-name fog-mode-demo
 ```
 
-Review generated roles, retained resources and the change set before approving. Select RunSchedule ENABLED for automatic simulation. Leave DemoOwner empty initially. No passenger data or provider credentials are required. Record the ApiBase, AppId and WebOrigin outputs. Confirm the API health URL by appending /api/health to ApiBase.
+Review generated roles, retained resources and the change set before approving. For a demo deployment, set EnableDemo to 1 and RunSchedule to ENABLED. Both are off by default. Leave DemoOwner empty initially. Record the ApiBase, AppId and WebOrigin outputs. Confirm the API health URL by appending /api/health to ApiBase.
 
 3. In apps/web set VITE_API_URL to ApiBase, without a trailing slash. Run npm ci and npm run build. Publish the **contents** of dist at the root of the main branch of the generated Amplify app via [manual deployment](https://docs.aws.amazon.com/amplify/latest/userguide/manual-deploys.html). The template supplies the SPA rewrite and restricts API CORS to WebOrigin. No automatic Git builds. Test HTTPS and deep links.
 4. Register a dedicated demo account. Verify guest isolation, account sign-in, journey creation and state in DynamoDB. Try manual fog, inspect the worker log version and S3 sample, compare alerts and switch trains. Check the scheduler's next tick, failed messages and CloudWatch. API operations live under /api. Local /docs lists payloads. A 401 indicates an expired token, 404 indicates an unavailable journey, 409 indicates conflicting state and 422 indicates invalid inputs.

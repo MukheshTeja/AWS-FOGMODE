@@ -16,6 +16,7 @@ export default defineConfig({
         " -m uvicorn backend.fog.main:app --app-dir ../.. --port 8197",
       url: "http://127.0.0.1:8197/api/health",
       env: {
+        FOG_DEMO: "1",
         FOG_DB: "testing.db",
         IRCTC_ENABLED: "0",
         WEATHER_LIVE: "0",

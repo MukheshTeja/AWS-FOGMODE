@@ -1,73 +1,72 @@
-import { useEffect, useRef } from "react";
-import * as maplibregl from "maplibre-gl";
+import { useEffect, useRef, useState } from "react";
+import {
+  LngLatBounds,
+  Map,
+  Marker,
+  NavigationControl,
+  setWorkerUrl,
+} from "maplibre-gl";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
-import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import {
+  fogColor,
+  fogLabel,
+  type Visibility,
+  type WeatherStation,
+} from "./fog-forecast";
 
-// Vite cannot resolve MapLibre's worker from the pre-bundled dependency.
-maplibregl.setWorkerUrl(workerUrl);
-
-export type FogStop = {
-  code: string;
-  name: string;
-  lat: number;
-  lng: number;
-  time: string;
-  visibilityM: number | null;
-  level: "very_dense" | "dense" | "moderate" | "shallow" | "clear" | "unknown";
-};
-export const fogColor: Record<FogStop["level"], string> = {
-  very_dense: "#7f1d1d",
-  dense: "#b91c1c",
-  moderate: "#ea580c",
-  shallow: "#ca8a04",
-  clear: "#15803d",
-  unknown: "#6b7280",
-};
-export const bandLabel: Record<FogStop["level"], string> = {
-  very_dense: "Very dense fog (<50 m)",
-  dense: "Dense fog (50–199 m)",
-  moderate: "Moderate fog (200–499 m)",
-  shallow: "Shallow fog (500–999 m)",
-  clear: "No fog (1 km or more)",
-  unknown: "No forecast",
-};
-export const fogLabel = (s: FogStop) =>
-  s.visibilityM == null
-    ? "No forecast"
-    : `${s.visibilityM >= 1000 ? (s.visibilityM / 1000).toFixed(1) + " km" : s.visibilityM + " m"} visibility`;
+// Use the worker bundle emitted by Vite.
+setWorkerUrl(workerUrl);
 
 // OpenFreeMap vector tiles (no API key) rendered with MapLibre GL.
-export function FogMap({
+export default function FogMap({
   stops,
+  forecasts,
   selected,
   onSelect,
+  drawRoute = true,
 }: {
-  stops: FogStop[];
+  stops: WeatherStation[];
+  forecasts: Visibility[];
   selected: number;
   onSelect: (i: number) => void;
+  drawRoute?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const map = useRef<maplibregl.Map | null>(null);
-  const markers = useRef<maplibregl.Marker[]>([]);
+  const map = useRef<Map | null>(null);
+  const markers = useRef<Marker[]>([]);
+  const [unavailable, setUnavailable] = useState(false);
   const pick = useRef(onSelect);
   pick.current = onSelect;
 
   useEffect(() => {
-    if (!box.current) return;
-    const m = new maplibregl.Map({
-      container: box.current,
-      style: "https://tiles.openfreemap.org/styles/positron",
-      center: [stops[0].lng, stops[0].lat],
-      zoom: 5,
-      attributionControl: {
-        compact: false,
-        customAttribution:
-          "© OpenStreetMap contributors, <a href='https://openfreemap.org'>OpenFreeMap</a>",
-      },
-    });
+    if (!box.current || !stops.length) return;
+    let m: Map;
+    try {
+      m = new Map({
+        container: box.current,
+        style: "https://tiles.openfreemap.org/styles/liberty",
+        center: [stops[0].lng, stops[0].lat],
+        zoom: 5,
+        scrollZoom: false,
+        attributionControl: {
+          compact: false,
+          customAttribution:
+            "© OpenStreetMap contributors, <a href='https://openfreemap.org'>OpenFreeMap</a>",
+        },
+      });
+    } catch {
+      setUnavailable(true);
+      return;
+    }
+    setUnavailable(false);
     map.current = m;
-    m.addControl(new maplibregl.NavigationControl({ showCompass: false }));
+    m.on("error", (event) => {
+      if (event.error.message.includes("/styles/liberty")) setUnavailable(true);
+    });
+    m.addControl(new NavigationControl({ showCompass: false }));
     m.on("load", () => {
+      if (!drawRoute || stops.length < 2) return;
       m.addSource("route", {
         type: "geojson",
         data: {
@@ -91,7 +90,7 @@ export function FogMap({
         },
       });
     });
-    const bounds = new maplibregl.LngLatBounds();
+    const bounds = new LngLatBounds();
     stops.forEach((s, i) => {
       bounds.extend([s.lng, s.lat]);
       const el = document.createElement("div");
@@ -103,7 +102,6 @@ export function FogMap({
           pick.current(i);
         }
       };
-      el.setAttribute("aria-label", `${s.name}: ${fogLabel(s)}`);
       Object.assign(el.style, {
         width: "18px",
         height: "18px",
@@ -112,41 +110,69 @@ export function FogMap({
         boxSizing: "border-box",
         borderRadius: "50%",
         border: "3px solid #fff",
-        background: fogColor[s.level],
         boxShadow: "0 0 0 1px #0f172a",
         cursor: "pointer",
         padding: "0",
       });
       el.onclick = () => pick.current(i);
       markers.current.push(
-        new maplibregl.Marker({ element: el })
-          .setLngLat([s.lng, s.lat])
-          .addTo(m),
+        new Marker({ element: el }).setLngLat([s.lng, s.lat]).addTo(m),
       );
     });
-    m.fitBounds(bounds, { padding: 40, duration: 0, maxZoom: 9 });
+    const fit = () =>
+      m.fitBounds(bounds, { padding: 48, duration: 0, maxZoom: 9 });
+    fit();
+    // The panel can settle after the map mounts; keep the canvas and view in step.
+    const resize = new ResizeObserver(() => {
+      m.resize();
+      if (!drawRoute) fit();
+    });
+    resize.observe(box.current);
     return () => {
+      resize.disconnect();
       markers.current = [];
       m.remove();
       map.current = null;
     };
-  }, [stops]);
+  }, [stops, drawRoute]);
+
+  useEffect(() => {
+    markers.current.forEach((mk, i) => {
+      const pin = mk.getElement();
+      const forecast = forecasts[i];
+      const label = `${stops[i].name}: ${forecast ? fogLabel(forecast) : "No forecast"}`;
+      pin.setAttribute("aria-label", label);
+      pin.title = label;
+      pin.setAttribute("aria-pressed", String(i === selected));
+      pin.style.background = fogColor[forecast?.level ?? "unknown"];
+      pin.style.outline = i === selected ? "3px solid #2563eb" : "";
+    });
+  }, [selected, stops, forecasts]);
 
   useEffect(() => {
     const s = stops[selected];
-    markers.current.forEach((mk, i) => {
-      mk.getElement().style.transform = "";
-      mk.getElement().style.outline = i === selected ? "3px solid #2563eb" : "";
-    });
-    if (s) map.current?.easeTo({ center: [s.lng, s.lat], duration: 400 });
-  }, [selected, stops]);
+    if (s && drawRoute)
+      map.current?.easeTo({ center: [s.lng, s.lat], duration: 400 });
+  }, [selected, stops, drawRoute]);
 
   return (
-    <div
-      ref={box}
-      className="fogmap"
-      role="region"
-      aria-label="Route map with forecast visibility at each stop"
-    />
+    <>
+      <div
+        ref={box}
+        className="fogmap"
+        hidden={unavailable}
+        role="region"
+        aria-label={
+          drawRoute
+            ? "Route map with forecast visibility at each stop"
+            : "Station weather map"
+        }
+      />
+      {unavailable && (
+        <p role="status">
+          The map is unavailable. Station forecasts are listed alongside it.
+        </p>
+      )}
+    </>
   );
 }

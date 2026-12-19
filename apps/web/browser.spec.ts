@@ -70,9 +70,13 @@ test("responsive screens and keyboard", async ({ page }) => {
         });
     }
   }
-  await page.getByRole("button", { name: "Navigation", exact: true }).click();
-  await page.getByText("Weather", { exact: true }).click();
-  await expect(page.getByText("Weather radar")).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Phone navigation" })
+    .getByRole("link", { name: "Weather" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Station weather" }),
+  ).toBeVisible();
   await page.getByLabel("Toggle theme").click();
   await page.screenshot({ path: "test-results/weather.png", fullPage: true });
   expect(failures).toEqual([]);

@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from . import live_weather
+from . import chance, live_weather
 
 IST = timezone(timedelta(hours=5, minutes=30))
 # Approximate city coordinates and unverified, illustrative platform timings.
@@ -23,6 +23,26 @@ stations = {
         ("JP", "Jaipur", 26.92, 75.79, 14),
     ]
 }
+# Typical walk between two different platforms, by station size. Big
+# terminals have long footbridges and many platforms; small stations few.
+# Used only when a station has no measured walk of its own.
+LARGE = set(
+    "HWH SDAH CSMT LTT BCT MMCT DR MAS MS SBC YPR SC HYB KCG NZM DLI ANVT"
+    " ADI PUNE BZA GHY PNBE DNR MGS NGP ET BPL ITJ JHS GWL KOTA RTM BRC ST"
+    " TATA KGP ASN DHN GAYA GKP ASR LDH UMB CDG JAT JU BKN AII RE ERS TVC"
+    " CBE ED SA MDU TPJ VSKP BBS CTC KUR RNC BSP R DURG NJP KIR".split()
+)
+HUGE = {"HWH", "SDAH", "CSMT", "MAS", "NDLS", "SBC", "SC", "BZA", "ADI"}
+
+
+def walk_estimate(code):
+    if code in HUGE:
+        return {"walk": 16, "conservative": 22, "size": "very large"}
+    if code in LARGE:
+        return {"walk": 12, "conservative": 17, "size": "large"}
+    return {"walk": 7, "conservative": 11, "size": "smaller"}
+
+
 profiles = {
     "Standard": 0,
     "Heavy luggage": 5,
@@ -242,7 +262,7 @@ def risk(a, b, p):
             if x["platform"] == y["platform"]
             else "Different"
         )
-    station = stations.get(x["code"], {"walk": 18, "conservative": 25})
+    station = stations.get(x["code"]) or walk_estimate(x["code"])
     walk = (
         {"Same": 4, "Different": station["walk"], "Unknown": station["conservative"]}[
             platform
@@ -302,8 +322,26 @@ def risk(a, b, p):
     }
 
 
+def odds(r, a, b):
+    """Add the chance of making the change. Unknown when either time is missing."""
+    if r["wait"] is None or r["score"] == 100:
+        return {**r, "chance": None if r["wait"] is None else 0, "range": None}
+    platform_doubt = 6 if r["platform"] == "Unknown" else 0
+    sim = chance.simulate(
+        r["wait"],
+        r["transfer"],
+        (a["end"]["spread"] or 0) + platform_doubt,
+        b["start"]["spread"] or 0,
+    )
+    return {
+        **r,
+        "chance": sim["chance"],
+        "range": {k: sim[k] for k in ("low", "likely", "high")},
+    }
+
+
 def describe(legs, p):
-    risks = [risk(a, b, p) for a, b in itertools.pairwise(legs)]
+    risks = [odds(risk(a, b, p), a, b) for a, b in itertools.pairwise(legs)]
     weakest = max(
         range(len(risks)),
         key=lambda i: risks[i]["score"] if risks[i]["score"] is not None else 99,

@@ -2,6 +2,7 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
-def sample_weather(monkeypatch):
-    """Keep the engine deterministic: use the sample weather model unless a test opts in."""
+def demo_mode(monkeypatch):
+    """Use the demo timetable and deterministic weather unless a test opts out."""
+    monkeypatch.setenv("FOG_DEMO", "1")
     monkeypatch.setenv("WEATHER_LIVE", "0")

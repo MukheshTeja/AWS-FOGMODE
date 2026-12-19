@@ -20,6 +20,7 @@ export function MapView({
   const [picked, pick] = useState("");
   const list = [...new Set(codes)];
   const chosen = list.includes(picked) ? picked : list[0];
+  const selectedForecast = hour == null ? null : net.weather[chosen]?.[hour];
   const loc = list.map((k) => net.stations[k]);
   if (!loc.length) return null;
   const xs = loc.map((v) => v.lon),
@@ -63,7 +64,7 @@ export function MapView({
         </svg>
         {list.map((k, i) => {
           const [left, top] = point(i),
-            w = net.weather[k][hour ?? 8];
+            w = hour == null ? null : net.weather[k]?.[hour];
           return (
             <button
               key={k}
@@ -74,7 +75,7 @@ export function MapView({
               className={
                 highlight.includes(k)
                   ? "High"
-                  : hour != null
+                  : w
                     ? w.visibility < 500
                       ? "Critical"
                       : w.visibility < 1500
@@ -94,10 +95,12 @@ export function MapView({
         <small>
           {hour == null
             ? "Schematic · Select a stop"
-            : net.weather[chosen][hour].condition +
-              " · " +
-              net.weather[chosen][hour].visibility +
-              " m"}
+            : selectedForecast
+              ? selectedForecast.condition +
+                " · " +
+                selectedForecast.visibility +
+                " m"
+              : "Forecast unavailable"}
         </small>
       </div>
     </div>

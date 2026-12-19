@@ -2,7 +2,7 @@
 
 **Know your connection is at risk before you miss it.**
 
-A winter rail connection planner for Indian passengers. Compare the time between trains with the time your group needs to walk between platforms. Try a delay, see what changed and switch the monitored route if a later train looks better.
+A winter rail connection planner for Indian passengers. Enter two stations and a date to compare direct trains and one-change routes, including the platform walk, time left, and forecast visibility. The production web app supports installation to a phone's home screen.
 
 ![Fog Mode train search with local provider enabled](docs/rail-search.png)
 
@@ -25,9 +25,11 @@ npm ci
 npm run dev -- --host 127.0.0.1
 ~~~
 
-Visit [the web app](http://127.0.0.1:5173) and [interactive API schemas](http://127.0.0.1:8014/docs). SQLite creates fog.db locally. Use a guest session for the demo. To keep journeys across sessions, create a demo account **before** saving them. Guest data stays separate and access expires after 24 hours. Use only test credentials. Local sign-in uses salted scrypt and an opaque session token.
+Visit [the web app](http://127.0.0.1:5173) and [interactive API schemas](http://127.0.0.1:8014/docs). SQLite creates fog.db locally. The AWS template uses DynamoDB for app data and Cognito user pools for sign-in. Local sign-in uses salted scrypt and an opaque session token. Guest access expires after 24 hours.
 
 ## Three-minute demonstration
+
+Set `FOG_DEMO=1` in the root `.env` and restart the API to run this demo. The normal app opens with live sources only.
 
 - **0:00–0:25** Explain why a train arriving before the next departure can still leave too little walking time.
 - **0:25–0:50** Start the demo from Home. New Delhi to Lucknow changes at Kanpur. The standard walk takes 14 of 40 minutes.
@@ -40,7 +42,7 @@ Visit [the web app](http://127.0.0.1:5173) and [interactive API schemas](http://
 
 ## What powers the result
 
-The React, TypeScript and Vite client uses React Router, TanStack Query, Motion, Tailwind and custom accessible controls. It polls authenticated state every five seconds while active. FastAPI validates inputs and scopes state to the current account. The same Python functions drive search, saved journeys, demo events and read-only previews.
+The React, TypeScript and Vite client uses React Router, TanStack Query, Motion, Tailwind and custom accessible controls. It polls authenticated state every five seconds while active. FastAPI validates inputs and scopes state to the current account. The demo uses the same Python functions for its search, saved journeys, simulated events and read-only previews.
 
 - **Timetable** — Eight approximate station locations and 18 original illustrative services. Bounded chronological search considers overnight service days, up to four legs and waits under 12 hours. Ranking can favor duration, transfer count, margin or lower risk. Balanced adds penalties for risk, legs and poor visibility to arrival time. Only the first eight results are returned. Switches revalidate the proposed suffix and journey version.
 - **Prediction** — UTC minutes internally, IST in the interface. trend-v1 carries the simulated delay forward, adds up to four minutes for a delay trend proxy and two minutes for visibility below 500 m at downstream stops. The illustrative spread increases with stops and stale observations. Estimates become unavailable after 60 simulated minutes. Station samples use hourly visibility and temperature fixtures. Mist is below 1500 m, dense fog below 500 m. These are demo assumptions.
@@ -49,16 +51,19 @@ The React, TypeScript and Vite client uses React Router, TanStack Query, Motion,
 
 ## Sources and limits
 
-**All monitored journeys, platform numbers, disruption notices and weather are simulated.** Simulated journeys use coordinate-based schematics. The train schedule page shows an OpenFreeMap/MapLibre map with Open-Meteo forecast visibility per stop. See [ATTRIBUTIONS.md](ATTRIBUTIONS.md). Confirm real travel through [NTES](https://enquiry.indianrail.gov.in/ntes/) and [IMD](https://mausam.imd.gov.in/). No ticket changes, fare checks, PNR handling or nationwide tracking.
+The normal app shows real provider results or reports that data is unavailable. Continuous train monitoring, automatic alternative routing and verified disruption ingestion require an authorized railway feed. Demo timetables, scenarios and alerts are available only with `FOG_DEMO=1`. Confirm travel through [NTES](https://enquiry.indianrail.gov.in/ntes/) and [IMD](https://mausam.imd.gov.in/).
+
+- **Maps.** The train schedule uses the OpenFreeMap Liberty style in MapLibre GL JS. The public style works without a key. Station markers use provider coordinates, and the dashed line connects stops approximately. [OpenFreeMap quick start](https://openfreemap.org/quick_start/) · [Attributions](ATTRIBUTIONS.md)
+- **Weather.** The API requests hourly Open-Meteo visibility by latitude and longitude. The free endpoint needs no key for non-commercial use. For a commercial subscription, set `OPEN_METEO_API_KEY` on the backend to use the customer endpoint. Missing observations stay unavailable in live mode. [Forecast API](https://open-meteo.com/en/docs) · [Open-Meteo plans](https://open-meteo.com/en/pricing)
 
 ### Local railway lookup
 
-Set IRCTC_API_KEY in an ignored root .env and enable IRCTC_ENABLED=1 before starting the API. The key stays server-side. Without a key or with IRCTC_ENABLED=0, Home uses the simulation planner. With a key, Home and Train tracker provide these separate [irctc.dev](https://irctc.dev/docs) lookups.
+Set `IRCTC_API_KEY` in an ignored root `.env` and enable `IRCTC_ENABLED=1` before starting the API. The key stays server-side. Home, Journey planner and Train tracker use these [irctc.dev](https://irctc.dev/docs/) lookups when configured. The normal app shows a provider-unavailable message if the key is missing or the integration is disabled.
 
-- **Find trains** searches stations by name or code, then retrieves direct scheduled services for the boarding date. Sort by departure or duration. The train start date accounts for the boarding station's day offset.
+- **Find trains** takes a departure station, destination and date. It checks direct services and up to two changes at selected stations suggested by station timetables and railway corridors. Each transfer allows 15 minutes beyond the estimated platform walk. Results show the time between trains, the time left after walking, the lowest available hourly visibility, and severe weather forecast during the change. Ranking also considers arrival time and journey duration.
 - **Track train** searches by name or five-digit number. The header magnifier opens the same search. View service days, the scheduled stops, a selectable schematic from available coordinates, halt times, distance and day changes. The Running tab fetches a separate report for today or the last three start dates. Reports can have different stop counts. They are never joined by row number.
 - **Fares & seats** lets you select an ordered station pair and request a general quota fare breakdown. Select a future boarding date and class for the availability calendar. Check prices and seats before buying elsewhere. No ticket changes, PNRs or payments.
-- **Connection** checks two train numbers, both origin dates and a shared station code. The scheduled buffer is separate from the live one. The latter needs two recent reports with unique matching station names, consistent dates, service days, delay and clock times. Reports older than an hour, missing fields or mismatches produce Unknown. The estimator uses the account's walking preferences. Stations without a demo profile use an illustrative 18-minute cross-platform or 25-minute unknown-platform walk. This is a one-time assessment. Persistent monitoring and automatic alternatives still use simulation data.
+- **Connection** checks two train numbers, both origin dates and a shared station code. The scheduled buffer is separate from the live one. The latter needs two recent reports with unique matching station names, consistent dates, service days, delay and clock times. Reports older than an hour, missing fields or mismatches produce Unknown. The estimator uses the account's walking preferences. Stations without a transfer profile use an estimated 18-minute cross-platform or 25-minute unknown-platform walk. This is an on-demand assessment.
 
 This third-party provider was tested with individual lookups, including 12557 and 12230. Coverage, accuracy and latency vary. A local process allows up to 10 outbound requests per minute and 60 per hour, subject to provider limits. Temporary memory caching lasts two minutes for running and seat data, five for searches and fares and ten for schedules. No train response is written to the project database. Review the [provider terms](https://irctc.dev/terms/) before any wider use. Keep this integration private to the subscriber's local app. It is disabled in Lambda. No provider payloads are committed.
 
@@ -78,7 +83,7 @@ Playwright uses installed Chrome and isolated ports 5187 and 8197. In CI install
 
 ## Credits
 
-Original application and fixtures developed with OpenAI Codex and Anthropic Claude Code, including the OpenFreeMap map and Open-Meteo fog outlook. The winter train illustration and three travel icons were generated with OpenAI ImageGen. Fonts are Inter and Manrope via Fontsource (SIL OFL). Icons are from Lucide (ISC). See package-lock.json and uv.lock for dependencies. No external reference repository code or railway dataset was copied. The repository owner has not selected a project license.
+Original application and fixtures developed with OpenAI Codex and Anthropic Claude Code, including the OpenFreeMap map and Open-Meteo fog outlook. The winter train and dawn platform images and three travel icons were generated with OpenAI ImageGen. Fonts are Inter and Manrope via Fontsource (SIL OFL). Icons are from Lucide (ISC). The navigation refraction and hero entrance adapt techniques from Liquid Glass JS and Magic UI. See [attributions](ATTRIBUTIONS.md), package-lock.json and uv.lock for credits and dependencies. The repository owner has not selected a project license.
 
 ## AWS and submission
 
