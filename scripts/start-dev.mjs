@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const web = join(root, "apps", "web");
 const python = join(root, ".venv", "Scripts", "python.exe");
 const vite = join(web, "node_modules", "vite", "bin", "vite.js");
-const frontendInstallStamp = join(web, "node_modules", ".fog-mode-install");
+const frontendInstallStamp = join(web, "node_modules", ".rail-relay-install");
 const host = "127.0.0.1";
 const apiPort = 8014;
 const webPort = 5173;
@@ -113,14 +113,14 @@ try {
     }
   }
   if (!stopping) {
-    start("Backend", python, ["-m", "uvicorn", "backend.fog.main:app", "--host", host, "--port", String(apiPort)], root);
+    start("Backend", python, ["-m", "uvicorn", "backend.rail_relay.main:app", "--host", host, "--port", String(apiPort)], root);
     await waitForHealth(apiUrl, "The API did not become ready. See the server output above.");
   }
   if (!stopping) {
     start("Frontend", process.execPath, [vite, "--host", host, "--port", String(webPort), "--strictPort", "--clearScreen", "false"], web,
       { ...process.env, TEST_API: apiUrl, VITE_API_URL: "" });
     await waitForHealth(webUrl, "The app did not become ready. See the server output above.");
-    if (!stopping) console.log(`\nFog Mode is ready at ${webUrl}\nPress Ctrl+C to stop both servers.\n`);
+    if (!stopping) console.log(`\nRail Relay is ready at ${webUrl}\nPress Ctrl+C to stop both servers.\n`);
   }
 } catch (error) {
   console.error(error.message);

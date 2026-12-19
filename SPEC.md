@@ -1,4 +1,4 @@
-# Fog Mode design and motion
+# Rail Relay design and motion
 
 Indian passengers need to decide when to change plans in poor visibility. The home surface persuades through a usable station search. Monitoring is an operating surface where time, uncertainty and action lead.
 

@@ -1,20 +1,20 @@
-# Fog Mode
+# Rail Relay
 
 **Know your connection is at risk before you miss it.**
 
-A winter rail connection planner for Indian passengers. Enter two stations and a date to compare direct trains and one-change routes, including the platform walk, time left, and forecast visibility. The production web app supports installation to a phone's home screen.
+Rail Relay helps passengers in India plan train journeys and check whether they have enough time to make a connection. Search by station and travel date, then compare the time between trains, the estimated platform walk, and forecast visibility during the transfer. You can also look up a train's schedule or simulate how delays and platform changes affect a connection. The production web app can be installed on a phone's home screen.
 
-![Fog Mode train search with local provider enabled](docs/rail-search.png)
+![Rail Relay train search](docs/rail-search.png)
 
 ## Run locally
 
-On Windows, double-click [start-dev.cmd](start-dev.cmd) or run `.\start-dev.cmd` from the project root. The launcher uses Node 22.19+ and installs missing project dependencies with npm and uv. When it prints "Fog Mode is ready," open [localhost:5173](http://127.0.0.1:5173). Press Ctrl+C in the launcher window to stop both servers. If Windows asks to terminate the batch job, press Y and Enter.
+On Windows, double-click [start-dev.cmd](start-dev.cmd) or run `.\start-dev.cmd` from the project root. The launcher uses Node 22.19+ and installs missing project dependencies with npm and uv. When it prints "Rail Relay is ready," open [localhost:5173](http://127.0.0.1:5173). Press Ctrl+C in the launcher window to stop both servers. If Windows asks to terminate the batch job, press Y and Enter.
 
 To start the servers manually, run the API in one terminal.
 
 ~~~powershell
 uv sync --frozen --link-mode=copy
-.venv/Scripts/python -m uvicorn backend.fog.main:app --host 127.0.0.1 --port 8014
+.venv/Scripts/python -m uvicorn backend.rail_relay.main:app --host 127.0.0.1 --port 8014
 ~~~
 
 In another terminal start the web app.
@@ -25,11 +25,11 @@ npm ci
 npm run dev -- --host 127.0.0.1
 ~~~
 
-Visit [the web app](http://127.0.0.1:5173) and [interactive API schemas](http://127.0.0.1:8014/docs). SQLite creates fog.db locally. The AWS template uses DynamoDB for app data and Cognito user pools for sign-in. Local sign-in uses salted scrypt and an opaque session token. Guest access expires after 24 hours.
+Visit [the web app](http://127.0.0.1:5173) and [interactive API schemas](http://127.0.0.1:8014/docs). For optional settings, copy `.env.example` to `.env` if you do not already have one. SQLite uses `rail-relay.db` on new installs and can still open the previous `fog.db` when no new database exists. Set `RAIL_RELAY_DB` to use a different file. The AWS template uses DynamoDB for app data and Cognito user pools for sign-in. Local sign-in uses salted scrypt and an opaque session token. Guest access expires after 24 hours.
 
 ## Three-minute demonstration
 
-Set `FOG_DEMO=1` in the root `.env` and restart the API to run this demo. The normal app opens with live sources only.
+Set `RAIL_RELAY_DEMO=1` in the root `.env` and restart the API to run this demo. The normal app opens with live sources only.
 
 - **0:00–0:25** Explain why a train arriving before the next departure can still leave too little walking time.
 - **0:25–0:50** Start the demo from Home. New Delhi to Lucknow changes at Kanpur. The standard walk takes 14 of 40 minutes.
@@ -51,7 +51,7 @@ The React, TypeScript and Vite client uses React Router, TanStack Query, Motion,
 
 ## Sources and limits
 
-The normal app shows real provider results or reports that data is unavailable. Continuous train monitoring, automatic alternative routing and verified disruption ingestion require an authorized railway feed. Demo timetables, scenarios and alerts are available only with `FOG_DEMO=1`. Confirm travel through [NTES](https://enquiry.indianrail.gov.in/ntes/) and [IMD](https://mausam.imd.gov.in/).
+The normal app shows real provider results or reports that data is unavailable. Continuous train monitoring, automatic alternative routing and verified disruption ingestion require an authorized railway feed. Demo timetables, scenarios and alerts are available only with `RAIL_RELAY_DEMO=1`. Confirm travel through [NTES](https://enquiry.indianrail.gov.in/ntes/) and [IMD](https://mausam.imd.gov.in/).
 
 - **Maps.** The train schedule uses the OpenFreeMap Liberty style in MapLibre GL JS. The public style works without a key. Station markers use provider coordinates, and the dashed line connects stops approximately. [OpenFreeMap quick start](https://openfreemap.org/quick_start/) · [Attributions](ATTRIBUTIONS.md)
 - **Weather.** The API requests hourly Open-Meteo visibility by latitude and longitude. The free endpoint needs no key for non-commercial use. For a commercial subscription, set `OPEN_METEO_API_KEY` on the backend to use the customer endpoint. Missing observations stay unavailable in live mode. [Forecast API](https://open-meteo.com/en/docs) · [Open-Meteo plans](https://open-meteo.com/en/pricing)
@@ -76,10 +76,11 @@ This third-party provider was tested with individual lookups, including 12557 an
 .venv/Scripts/python -m pytest -q
 cd apps/web
 npm run build
+npm run test:unit
 npm test
 ~~~
 
-Playwright uses installed Chrome and isolated ports 5187 and 8197. In CI install Playwright Chromium. The browser tests regenerate [desktop](docs/home-1440.png), [mobile](docs/home-390.png) and journey screenshots. See [the handoff](thanay%20work.md) for results and remaining work.
+Playwright uses installed Chrome and isolated ports 5187 and 8197. In CI install Playwright Chromium. The browser tests regenerate the home, train search and journey screenshots. See [the handoff](thanay%20work.md) for results and remaining work.
 
 ## Credits
 

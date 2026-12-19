@@ -1,7 +1,7 @@
-# Fog Mode — Implementation Changelog & Developer Handoff
+# Rail Relay — Implementation Changelog & Developer Handoff
 
 **Date:** 19 December 2026  
-**Project:** AWS Winter Hacks — Fog Mode  
+**Project:** AWS Winter Hacks — Rail Relay
 **Scope:** Journey planning fixes, cancellation handling, regression testing and cancellation status display.
 
 ## 1. Overview
@@ -24,7 +24,7 @@ The work focuses on:
 
 **Expected result:** Opening the planner through a normal journey search correctly selects the journey-planning flow rather than incorrectly selecting booking-monitoring mode.
 
-### `backend/fog/engine.py`
+### `backend/rail_relay/engine.py`
 **Issue:** A cancelled train could become eligible for alternative searches again after the disruption scenario was reset.
 
 **Change:**
@@ -34,7 +34,7 @@ The work focuses on:
 
 **Expected result:** A cancelled train run is excluded from subsequent alternative searches without removing the train service from the catalogue.
 
-### `backend/fog/main.py`
+### `backend/rail_relay/main.py`
 **Change:** During cancellation processing, the affected second train's run ID, including its date, is stored in the journey's `cancelled_runs` list.
 
 Duplicate run IDs are avoided.

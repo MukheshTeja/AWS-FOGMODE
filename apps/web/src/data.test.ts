@@ -24,7 +24,7 @@ describe("authentication", () => {
       );
     const { authenticate } = await import("./data");
     await authenticate("login", { username: "Demo", password: "long-pass-1" });
-    expect(localStorage.getItem("fog-session")).toBe("local-token");
+    expect(localStorage.getItem("rail-relay-session")).toBe("local-token");
     expect(fetch.mock.calls.some(([u]) => String(u).includes("cognito"))).toBe(
       false,
     );
@@ -57,15 +57,15 @@ describe("authentication", () => {
       ClientId: "client-1",
       AuthParameters: { USERNAME: "judge", PASSWORD: "long-pass-1" },
     });
-    expect(localStorage.getItem("fog-session")).toBe("a.b.c");
-    expect(localStorage.getItem("fog-refresh")).toBe("refresh-1");
-    // No password is sent to the Fog Mode API.
+    expect(localStorage.getItem("rail-relay-session")).toBe("a.b.c");
+    expect(localStorage.getItem("rail-relay-refresh")).toBe("refresh-1");
+    // No password is sent to the Rail Relay API.
     expect(
       fetch.mock.calls.some(([u]) => String(u).includes("/api/auth")),
     ).toBe(false);
   });
 
-  it("refreshes an expired Cognito token once and retries", async () => {
+  it("migrates an existing Cognito session and refreshes it once", async () => {
     localStorage.setItem("fog-session", "old.token.x");
     localStorage.setItem("fog-refresh", "refresh-1");
     let state = 0;
@@ -84,6 +84,9 @@ describe("authentication", () => {
     const { api } = await import("./data");
     await expect(api("state")).resolves.toEqual({ ok: true });
     expect(state).toBe(2);
-    expect(localStorage.getItem("fog-refresh")).toBe("refresh-1");
+    expect(localStorage.getItem("rail-relay-session")).toBe("new.token.y");
+    expect(localStorage.getItem("rail-relay-refresh")).toBe("refresh-1");
+    expect(localStorage.getItem("fog-session")).toBeNull();
+    expect(localStorage.getItem("fog-refresh")).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { migrateStorageKey } from "./storage";
 export type Pref = { profile: string; extra: number; platform: string };
 export type Search = Pref & {
   origin: string;
@@ -168,7 +169,10 @@ export type Health = {
   auth: "Cognito" | "Local";
   cognito: { region: string; client: string } | null;
 };
-let token = localStorage.getItem("fog-session");
+const sessionKey = "rail-relay-session";
+const refreshKey = "rail-relay-refresh";
+let token = migrateStorageKey("fog-session", sessionKey);
+migrateStorageKey("fog-refresh", refreshKey);
 let pending: Promise<void> | undefined;
 let health: Promise<Health> | undefined;
 export function getHealth() {
@@ -187,13 +191,13 @@ export function getHealth() {
 }
 function keep(next: string | null, refresh?: string | null) {
   token = next;
-  if (next) localStorage.setItem("fog-session", next);
-  else localStorage.removeItem("fog-session");
-  if (refresh) localStorage.setItem("fog-refresh", refresh);
-  else if (refresh === null || !next) localStorage.removeItem("fog-refresh");
+  if (next) localStorage.setItem(sessionKey, next);
+  else localStorage.removeItem(sessionKey);
+  if (refresh) localStorage.setItem(refreshKey, refresh);
+  else if (refresh === null || !next) localStorage.removeItem(refreshKey);
 }
 // Deployed mode: the browser talks to Cognito directly, so passwords never
-// pass through the Fog Mode API. InitiateAuth needs no AWS credentials.
+// pass through the Rail Relay API. InitiateAuth needs no AWS credentials.
 async function cognitoAuth(params: Record<string, string>, flow: string) {
   const { cognito } = await getHealth();
   if (!cognito) throw Error("Cognito is not configured");
@@ -218,13 +222,16 @@ async function cognitoAuth(params: Record<string, string>, flow: string) {
   if (!response.ok || !tokens?.AccessToken)
     throw Error(
       result.ChallengeName
-        ? "This account needs a step Fog Mode does not support."
+        ? "This account needs a step Rail Relay does not support."
         : "Check username and password",
     );
-  keep(tokens.AccessToken, tokens.RefreshToken ?? localStorage["fog-refresh"]);
+  keep(
+    tokens.AccessToken,
+    tokens.RefreshToken ?? localStorage.getItem(refreshKey),
+  );
 }
 async function renew() {
-  const refresh = localStorage.getItem("fog-refresh");
+  const refresh = localStorage.getItem(refreshKey);
   if (!refresh) return false;
   try {
     await cognitoAuth({ REFRESH_TOKEN: refresh }, "REFRESH_TOKEN_AUTH");
@@ -253,7 +260,7 @@ export async function api<T>(
   );
   const result = await response
     .json()
-    .catch(() => ({ detail: "Start the Fog Mode API and retry." }));
+    .catch(() => ({ detail: "Start the Rail Relay API and retry." }));
   if (!response.ok) {
     if (response.status === 401 && !path.startsWith("auth/")) {
       if (retry && (await renew())) return api<T>(path, body, method, false);

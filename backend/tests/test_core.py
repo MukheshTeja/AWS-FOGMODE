@@ -5,8 +5,8 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.fog import main, provider
-from backend.fog.engine import IST, Pref, Query, Scenario, evaluate, search
+from backend.rail_relay import main, provider
+from backend.rail_relay.engine import IST, Pref, Query, Scenario, evaluate, search
 
 
 def trip(**args):
@@ -68,7 +68,7 @@ def test_dates_and_order():
 
 @pytest.fixture
 def api(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOG_DB", str(tmp_path / "test.db"))
+    monkeypatch.setenv("RAIL_RELAY_DB", str(tmp_path / "test.db"))
     monkeypatch.setattr(main.store, "TABLE", None)
     monkeypatch.delenv("BUS", raising=False)
     monkeypatch.delenv("POOL", raising=False)

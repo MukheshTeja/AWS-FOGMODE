@@ -43,7 +43,7 @@ The browser signs in to Cognito directly and sends the access token; the API val
 aws sts get-caller-identity --query 'length(Account)'
 sam validate --lint -t infrastructure/template.yaml
 sam build --use-container -t infrastructure/template.yaml
-sam deploy --guided --confirm-changeset --stack-name fog-mode-demo
+sam deploy --guided --confirm-changeset --stack-name rail-relay-demo
 ```
 
 Review generated roles, retained resources and the change set before approving. For a demo deployment, set EnableDemo to 1 and RunSchedule to ENABLED. Both are off by default. Leave DemoOwner empty initially. Record the ApiBase, AppId and WebOrigin outputs. Confirm the API health URL by appending /api/health to ApiBase.
@@ -51,6 +51,6 @@ Review generated roles, retained resources and the change set before approving. 
 3. In apps/web set VITE_API_URL to ApiBase, without a trailing slash. Run npm ci and npm run build. Publish the **contents** of dist at the root of the main branch of the generated Amplify app via [manual deployment](https://docs.aws.amazon.com/amplify/latest/userguide/manual-deploys.html). The template supplies the SPA rewrite and restricts API CORS to WebOrigin. No automatic Git builds. Test HTTPS and deep links.
 4. Register a dedicated demo account. Verify guest isolation, account sign-in, journey creation and state in DynamoDB. Try manual fog, inspect the worker log version and S3 sample, compare alerts and switch trains. Check the scheduler's next tick, failed messages and CloudWatch. API operations live under /api. Local /docs lists payloads. A 401 indicates an expired token, 404 indicates an unavailable journey, 409 indicates conflicting state and 422 indicates invalid inputs.
 5. For a consenting tester only, identify the registered workspace key in the table (user followed by a colon and the SHA-256 of the lowercase username). Set DemoOwner to that exact key through a reviewed stack update. On this dedicated topic create **one** SNS email subscription, confirm it in the recipient inbox and verify no other subscriptions exist. Trigger a new High or Critical event and confirm actual receipt. Never share a topic across users. Publishing follows the conditional write, so a failure after that write needs manual reconciliation. Add a transactional outbox before production use.
-6. Disable the schedule when idle. To retire the demo, export needed records and inspect the resources and change set first. Use sam delete --stack-name fog-mode-demo only with authorization. The table, user pool and bucket are retained for separate review and can continue to incur charges. Remove the test subscription and review any remaining build artifacts.
+6. Disable the schedule when idle. To retire the demo, export needed records and inspect the resources and change set first. Use sam delete --stack-name rail-relay-demo only with authorization. The table, user pool and bucket are retained for separate review and can continue to incur charges. Remove the test subscription and review any remaining build artifacts.
 
 The template is for a bounded hackathon demonstration. Add durable delivery retries, per-user throttling, an authentication review, verified feed ingestion, train instance indexes and broader operational alarms before a public rollout.

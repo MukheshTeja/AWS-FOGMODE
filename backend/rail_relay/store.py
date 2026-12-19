@@ -5,10 +5,11 @@ import os
 import sqlite3
 from contextlib import closing
 from datetime import date, datetime
+from pathlib import Path
 
 from fastapi import HTTPException
 
-TABLE = os.getenv("FOG_TABLE")
+TABLE = os.getenv("RAIL_RELAY_TABLE", os.getenv("FOG_TABLE"))
 
 
 def table():
@@ -18,7 +19,12 @@ def table():
 
 
 def db():
-    c = sqlite3.connect(os.getenv("FOG_DB", "fog.db"))
+    path = os.getenv("RAIL_RELAY_DB", os.getenv("FOG_DB"))
+    if path is None:
+        path = "rail-relay.db"
+        if not Path(path).exists() and Path("fog.db").is_file():
+            path = "fog.db"
+    c = sqlite3.connect(path)
     c.execute(
         "CREATE TABLE IF NOT EXISTS docs (id TEXT PRIMARY KEY, rev INTEGER, body TEXT)"
     )

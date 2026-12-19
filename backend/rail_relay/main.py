@@ -47,6 +47,7 @@ def digest(value):
 
 
 cognito_cache = {}
+DEMO_EVENT_SOURCE = "rail-relay.demo"
 
 
 def cognito():
@@ -54,7 +55,7 @@ def cognito():
 
 
 def demo_enabled():
-    return os.getenv("FOG_DEMO") == "1"
+    return os.getenv("RAIL_RELAY_DEMO", os.getenv("FOG_DEMO")) == "1"
 
 
 def require_demo():
@@ -126,7 +127,7 @@ async def lifespan(app):
     task.cancel()
 
 
-app = FastAPI(title="Fog Mode", lifespan=lifespan)
+app = FastAPI(title="Rail Relay", lifespan=lifespan)
 app.include_router(provider.router, dependencies=[Depends(session)])
 app.include_router(whatif.router)
 handler = Mangum(app, lifespan="off")
@@ -461,7 +462,7 @@ def station_weather(day: datetime.date | None = None, owner=Depends(session)):
     }
 
 
-# --- Live connections the traveller asked Fog Mode to watch ---------------
+# --- Live connections the traveller asked Rail Relay to watch ---------------
 CHECK_EVERY = 15 * 60
 TRIP_LIMIT = 12
 
@@ -1069,7 +1070,7 @@ def emit(kind, detail):
             Entries=[
                 {
                     "EventBusName": os.environ["BUS"],
-                    "Source": "fog.demo",
+                    "Source": DEMO_EVENT_SOURCE,
                     "DetailType": kind,
                     "Detail": json.dumps(detail),
                 }
@@ -1097,7 +1098,7 @@ def deliver(d):
 
     boto3.client("sns").publish(
         TopicArn=os.environ["SNS_TOPIC"],
-        Subject="Fog Mode " + d.get("mode", "Simulation").lower(),
+        Subject="Rail Relay " + d.get("mode", "Simulation").lower(),
         Message=d["reason"] + ". " + d["message"],
     )
     alert.update(channel="Email", delivery="Sent")
@@ -1151,7 +1152,7 @@ def dispatch(owner, jid, body):
         Entries=[
             {
                 "EventBusName": os.environ["BUS"],
-                "Source": "fog.demo",
+                "Source": DEMO_EVENT_SOURCE,
                 "DetailType": "TrainStatusUpdated",
                 "Detail": json.dumps(
                     {"owner": owner, "jid": jid, "body": body.model_dump()}
@@ -1264,12 +1265,13 @@ def worker(event, context):
     if not demo_enabled():
         return
     kind = event.get("detail-type")
-    if event.get("source") == "fog.demo" and kind not in (None, "TrainStatusUpdated"):
+    is_demo_event = event.get("source") in (DEMO_EVENT_SOURCE, "fog.demo")
+    if is_demo_event and kind not in (None, "TrainStatusUpdated"):
         result = handle(kind, event["detail"])
         logging.getLogger(__name__).warning(
             json.dumps({"event": event.get("id"), "type": kind, "result": result})
         )
-    elif event.get("source") == "fog.demo":
+    elif is_demo_event:
         d = event["detail"]
         body = Event(**d["body"])
         if os.getenv("ARCHIVE"):

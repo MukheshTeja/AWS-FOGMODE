@@ -6,9 +6,9 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.fog import main
-from backend.fog import provider as p
-from backend.fog.engine import IST
+from backend.rail_relay import main
+from backend.rail_relay import provider as p
+from backend.rail_relay.engine import IST
 
 
 def test_live_journey_requires_walking_time_and_uses_boarding_date(monkeypatch):
@@ -137,7 +137,7 @@ def test_live_journey_finds_two_changes_automatically(monkeypatch):
 
 @pytest.fixture()
 def local(monkeypatch, tmp_path):
-    monkeypatch.setenv("FOG_DB", str(tmp_path / "rail.db"))
+    monkeypatch.setenv("RAIL_RELAY_DB", str(tmp_path / "rail.db"))
     monkeypatch.setattr(main.store, "TABLE", None)
     monkeypatch.setattr(p, "enabled", lambda: True)
     monkeypatch.setenv("IRCTC_API_KEY", "synthetic")
@@ -328,7 +328,7 @@ def test_live_connection(local, monkeypatch, fault):
 
 
 def test_fog_bands_follow_imd():
-    from backend.fog.provider import fog_level
+    from backend.rail_relay.provider import fog_level
 
     assert [fog_level(v) for v in (None, 49, 50, 199, 200, 499, 500, 999, 1000)] == [
         "unknown",
@@ -344,7 +344,7 @@ def test_fog_bands_follow_imd():
 
 
 def test_plausible_drops_misplaced_stop():
-    from backend.fog.provider import Call, plausible
+    from backend.rail_relay.provider import Call, plausible
 
     def call(code, lat, lng, km):
         return Call(code=code, name=code, lat=lat, lng=lng, distanceKm=km)
@@ -362,7 +362,7 @@ def test_provider_out_of_credits(monkeypatch):
     import pytest
     from fastapi import HTTPException
 
-    from backend.fog import provider
+    from backend.rail_relay import provider
 
     monkeypatch.setenv("IRCTC_API_KEY", "x")
     monkeypatch.setenv("IRCTC_ENABLED", "1")
