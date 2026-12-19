@@ -2,8 +2,8 @@
 
 from datetime import date, datetime, timedelta, timezone
 
-from backend.fog import chance, eta, festivals, places
-from backend.fog import provider as p
+from backend.rail_relay import chance, eta, festivals, places
+from backend.rail_relay import provider as p
 from backend.tests.test_core import guest
 from backend.tests.test_pipeline import api, journey  # noqa: F401
 

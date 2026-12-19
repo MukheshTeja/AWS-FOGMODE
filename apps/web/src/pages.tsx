@@ -824,7 +824,7 @@ export function Account() {
           <section className="judge">
             <h2>
               <Gavel />
-              Judging Fog Mode?
+              Judging Rail Relay?
             </h2>
             <p>
               Open a private demo workspace with a monitored two-train journey.
@@ -897,7 +897,7 @@ export function Settings() {
         <h1>Account and settings</h1>
         <p>
           {state.name
-            ? "Your sign-in and the walking time Fog Mode allows at each change."
+            ? "Your sign-in and the walking time Rail Relay allows at each change."
             : "Sign in, or try the what-if simulator without an account."}
         </p>
       </header>

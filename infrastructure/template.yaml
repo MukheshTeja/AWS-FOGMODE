@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Fog Mode isolated simulation and manual Amplify hosting
+Description: Rail Relay isolated simulation and manual Amplify hosting
 Parameters:
   EnableDemo:
     Type: String
@@ -23,9 +23,9 @@ Globals:
     Timeout: 20
     Environment:
       Variables:
-        FOG_TABLE: !Ref State
+        RAIL_RELAY_TABLE: !Ref State
         BUS: !Ref Bus
-        FOG_DEMO: !Ref EnableDemo
+        RAIL_RELAY_DEMO: !Ref EnableDemo
 Resources:
   Web:
     Type: AWS::Amplify::App
@@ -113,7 +113,7 @@ Resources:
   Notices:
     Type: AWS::SNS::Topic
     Properties:
-      DisplayName: FogMode
+      DisplayName: Rail Relay
   Failures:
     Type: AWS::SQS::Queue
     Properties:
@@ -137,7 +137,7 @@ Resources:
   Service:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: fog.main.handler
+      Handler: rail_relay.main.handler
       Environment:
         Variables:
           POOL: !Ref Pool
@@ -164,7 +164,7 @@ Resources:
   Worker:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: fog.main.worker
+      Handler: rail_relay.main.worker
       Environment:
         Variables:
           SNS_OWNER: !Ref DemoOwner
@@ -191,7 +191,7 @@ Resources:
           Properties:
             EventBusName: !Ref Bus
             Pattern:
-              source: [fog.demo]
+              source: [rail-relay.demo, fog.demo]
               detail-type:
                 - TrainStatusUpdated
                 - ConnectionRiskChanged
@@ -263,7 +263,7 @@ Resources:
     Type: AWS::CloudWatch::Dashboard
     Properties:
       DashboardBody: !Sub |
-        {"widgets":[{"type":"metric","width":12,"height":6,"properties":{"region":"${AWS::Region}","title":"Fog Mode errors","stat":"Sum","metrics":[["AWS/Lambda","Errors","FunctionName","${Service}"],["AWS/Lambda","Errors","FunctionName","${Worker}"]]}},{"type":"metric","width":12,"height":6,"properties":{"region":"${AWS::Region}","title":"API latency","metrics":[["AWS/ApiGateway","Latency","ApiId","${Api}"]]}}]}
+        {"widgets":[{"type":"metric","width":12,"height":6,"properties":{"region":"${AWS::Region}","title":"Rail Relay errors","stat":"Sum","metrics":[["AWS/Lambda","Errors","FunctionName","${Service}"],["AWS/Lambda","Errors","FunctionName","${Worker}"]]}},{"type":"metric","width":12,"height":6,"properties":{"region":"${AWS::Region}","title":"API latency","metrics":[["AWS/ApiGateway","Latency","ApiId","${Api}"]]}}]}
 Outputs:
   ApiBase:
     Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'

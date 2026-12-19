@@ -1,11 +1,11 @@
-# PROJECT: FOG MODE
+# PROJECT: RAIL RELAY
 # Predictive Railway Journey Intelligence & Connection Protection Platform
 
 You are acting as a senior full-stack software engineer, AI/ML engineer,
 AWS solutions architect, product designer, UI/UX designer, motion
 designer, DevOps engineer and QA engineer.
 
-Your objective is to build Fog Mode from zero into a fully functioning,
+Your objective is to build Rail Relay from zero into a fully functioning,
 beautifully designed, technically sophisticated and deployed AWS-powered
 application for the AWS Winter Hacks competition.
 
@@ -24,12 +24,12 @@ resolve errors, deploy the application and verify the deployed system.
 1. PROJECT VISION
 ============================================================
 
-Project name: Fog Mode
+Project name: Rail Relay
 
 Tagline:
 Know your connection is at risk before you miss it.
 
-Fog Mode is an intelligent railway journey planning and disruption
+Rail Relay is an intelligent railway journey planning and disruption
 management platform that helps passengers anticipate travel delays,
 evaluate whether they can realistically catch connecting trains, and
 discover alternative travel options before missing a connection.
@@ -41,7 +41,7 @@ festive travel congestion and railway operational disruptions.
 Traditional train tracking applications inform passengers about the
 current status of a train.
 
-Fog Mode should go beyond that by answering:
+Rail Relay should go beyond that by answering:
 
 - Will my train arrive late?
 - How late is it likely to arrive?
@@ -216,7 +216,7 @@ professional mapping platforms and award-winning interactive websites.
 
 Do not copy the exact design of an existing proprietary product.
 
-Create an original and recognizable visual identity for Fog Mode.
+Create an original and recognizable visual identity for Rail Relay.
 
 VISUAL DIRECTION:
 
@@ -254,7 +254,7 @@ DO NOT USE:
 
 Create a professional brand design system, including:
 
-- Original Fog Mode wordmark and icon
+- Original Rail Relay wordmark and icon
 - Color tokens
 - Typography hierarchy
 - Spacing system
@@ -523,7 +523,7 @@ that clear.
 
 Traditional route planners primarily optimize journey duration.
 
-Fog Mode should provide multiple recommendations:
+Rail Relay should provide multiple recommendations:
 
 - Fastest route
 - Most reliable route
@@ -825,7 +825,7 @@ when lightweight serverless inference is sufficient.
 13. CONNECTION RISK ENGINE
 ============================================================
 
-This is the central technical innovation of Fog Mode.
+This is the central technical innovation of Rail Relay.
 
 For a two-leg connection:
 
@@ -1681,7 +1681,7 @@ throttling and CORS configuration.
 
 7. AWS AMPLIFY HOSTING
 
-Deploy the frontend as the public access point of Fog Mode.
+Deploy the frontend as the public access point of Rail Relay.
 
 Configure SPA route rewrites so direct navigation to nested routes
 works properly.
@@ -1880,7 +1880,7 @@ Create reproducible dependency lockfiles.
 
 Create a clear monorepo structure similar to:
 
-fog-mode/
+rail-relay/
     apps/
         web/
             src/
@@ -2568,9 +2568,9 @@ Document:
 
 Create a concise hackathon submission writeup that explains:
 
-1. Who benefits from Fog Mode
+1. Who benefits from Rail Relay
 2. The real transportation problem
-3. How Fog Mode addresses the problem
+3. How Rail Relay addresses the problem
 4. What makes the approach different
 5. How AWS powers the solution
 6. What actually works
@@ -2817,4 +2817,4 @@ Final output must include:
 - Known limitations
 - Exact remaining user actions, if any
 
-Build Fog Mode to compete for the top positions in AWS Winter Hacks.
+Build Rail Relay to compete for the top positions in AWS Winter Hacks.

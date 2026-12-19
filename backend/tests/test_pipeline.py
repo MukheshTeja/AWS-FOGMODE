@@ -4,14 +4,14 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.fog import live_weather, main, store
-from backend.fog.engine import Scenario, evaluate, stations
+from backend.rail_relay import live_weather, main, store
+from backend.rail_relay.engine import Scenario, evaluate, stations
 from backend.tests.test_core import guest, trip
 
 
 @pytest.fixture
 def api(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOG_DB", str(tmp_path / "test.db"))
+    monkeypatch.setenv("RAIL_RELAY_DB", str(tmp_path / "test.db"))
     monkeypatch.setattr(main.store, "TABLE", None)
     for name in ("BUS", "POOL", "CLIENT", "SNS_TOPIC"):
         monkeypatch.delenv(name, raising=False)
@@ -35,7 +35,7 @@ def advance(monkeypatch, seconds):
 def test_live_mode_excludes_demo_data(api, monkeypatch):
     headers = guest(api)
     demo = journey(api, headers)
-    monkeypatch.delenv("FOG_DEMO")
+    monkeypatch.setenv("RAIL_RELAY_DEMO", "0")
 
     assert api.post("/api/auth/demo").status_code == 404
     assert api.get("/api/replays").status_code == 404
@@ -58,7 +58,7 @@ def test_live_mode_excludes_demo_data(api, monkeypatch):
     state = api.get("/api/state", headers=headers).json()
     assert state["journeys"] == state["alerts"] == []
 
-    monkeypatch.setenv("FOG_DEMO", "1")
+    monkeypatch.setenv("RAIL_RELAY_DEMO", "1")
     assert current(api, headers)["id"] == demo["id"]
 
 
@@ -246,7 +246,7 @@ def test_live_weather_parsing(monkeypatch):
     monkeypatch.setattr(httpx, "get", get)
     from datetime import date
 
-    from backend.fog.engine import conditions, midnight
+    from backend.rail_relay.engine import conditions, midnight
 
     w = conditions("CNB", midnight(date(2026, 12, 18)) + 7 * 60)
     assert w == {

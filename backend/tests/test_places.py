@@ -4,13 +4,13 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.fog import main, places
+from backend.rail_relay import main, places
 from backend.tests.test_core import guest
 
 
 @pytest.fixture
 def api(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOG_DB", str(tmp_path / "test.db"))
+    monkeypatch.setenv("RAIL_RELAY_DB", str(tmp_path / "test.db"))
     monkeypatch.setattr(main.store, "TABLE", None)
     for name in ("BUS", "POOL", "CLIENT", "SNS_TOPIC"):
         monkeypatch.delenv(name, raising=False)
@@ -26,7 +26,7 @@ def test_city_names():
 
 
 def test_major_stations_by_default(api, monkeypatch):
-    monkeypatch.setenv("FOG_DEMO", "0")
+    monkeypatch.setenv("RAIL_RELAY_DEMO", "0")
     body = api.get("/api/weather/stations", headers=guest(api)).json()
     codes = [s["code"] for s in body["stations"]]
     assert codes[:4] == ["NDLS", "CSMT", "HWH", "MAS"]
@@ -35,7 +35,7 @@ def test_major_stations_by_default(api, monkeypatch):
 
 
 def test_searched_stations_come_first_per_account(api, monkeypatch):
-    monkeypatch.setenv("FOG_DEMO", "0")
+    monkeypatch.setenv("RAIL_RELAY_DEMO", "0")
 
     def geocoding(url, params, timeout):
         assert params["name"] == "Itarsi"

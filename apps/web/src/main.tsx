@@ -171,7 +171,7 @@ function App() {
           <LiquidGlass />
           <Link to="/" className="logo">
             <span className="site-mark" aria-hidden="true" />
-            Fog Mode
+            Rail Relay
           </Link>
           <GlassNavigation links={links}>
             <NavLink to="/journeys">My journeys</NavLink>
@@ -317,7 +317,7 @@ function App() {
       </main>
       <footer className="wrap split">
         <span>
-          Fog Mode{net.data?.demo && " · Simulated and replayed journeys"} · All
+          Rail Relay{net.data?.demo && " · Simulated and replayed journeys"} · All
           times IST
         </span>
         <Link to="/disruptions">Service advisories</Link>

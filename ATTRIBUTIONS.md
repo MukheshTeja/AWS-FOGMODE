@@ -17,4 +17,4 @@ Fog bands follow IMD visibility categories: very dense under 50 m, dense under 2
 
 Full dependency licences are in `apps/web/package-lock.json` and `uv.lock`.
 
-The platform-at-dawn photograph was created with OpenAI ImageGen for Fog Mode.
+The platform-at-dawn photograph was created with OpenAI ImageGen for Rail Relay.

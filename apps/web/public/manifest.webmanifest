@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Fog Mode",
-  "short_name": "Fog Mode",
+  "name": "Rail Relay",
+  "short_name": "Rail Relay",
   "description": "Plan rail journeys and check the time available to change platforms.",
   "start_url": "/",
   "scope": "/",

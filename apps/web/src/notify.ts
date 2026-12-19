@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { Notice } from "./data";
+import { migrateStorageKey } from "./storage";
 
-const KEY = "fog-last-alert";
+const KEY = "rail-relay-last-alert";
 const supported = () =>
   typeof window !== "undefined" && "Notification" in window;
 
@@ -22,7 +23,7 @@ export function useAlertPopups(alerts: Notice[] | undefined) {
   useEffect(() => {
     if (!alerts?.length || !supported()) return;
     const newest = alerts[0];
-    const seen = Number(localStorage.getItem(KEY) || 0);
+    const seen = Number(migrateStorageKey("fog-last-alert", KEY) ?? 0);
     if (!seen) {
       // First visit on this device: don't replay older alerts.
       localStorage.setItem(KEY, String(newest.at));
@@ -34,7 +35,7 @@ export function useAlertPopups(alerts: Notice[] | undefined) {
     if (Notification.permission !== "granted") return;
     for (const a of fresh.reverse())
       try {
-        new Notification("Fog Mode · " + a.reason, {
+        new Notification("Rail Relay · " + a.reason, {
           body: a.message,
           tag: a.id,
           icon: "/app-192.png",
