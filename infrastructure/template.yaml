@@ -22,7 +22,7 @@ Parameters:
 Globals:
   Function:
     Runtime: python3.12
-    MemorySize: 384
+    MemorySize: 1024
     Timeout: 20
     Environment:
       Variables:

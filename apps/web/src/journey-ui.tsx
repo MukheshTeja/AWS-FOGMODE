@@ -1005,7 +1005,7 @@ export function LiveHome() {
         <div className="landing-scene" ref={setVisual}>
           <div className="landing-photo">
             <img
-              src="/platform-dawn.jpg"
+              src="/platform-dawn.webp"
               alt=""
               width={1484}
               height={1060}

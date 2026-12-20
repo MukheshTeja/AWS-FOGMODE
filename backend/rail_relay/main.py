@@ -164,6 +164,8 @@ app.add_middleware(
     allow_origins=os.getenv("WEB_ORIGIN", "http://localhost:5173").split(","),
     allow_methods=["GET", "POST", "DELETE", "PATCH"],
     allow_headers=["Authorization", "Content-Type"],
+    # Let browsers reuse CORS preflight answers instead of repeating them.
+    max_age=7200,
 )
 
 

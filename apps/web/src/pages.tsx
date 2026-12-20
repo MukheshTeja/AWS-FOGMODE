@@ -570,7 +570,7 @@ export function Account() {
           </section>
         )}
         {cognito ? (
-          <div>
+          <div className="auth-actions">
             <button
               className="primary"
               disabled={busy}

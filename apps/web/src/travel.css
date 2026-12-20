@@ -1220,8 +1220,12 @@ main:has(.landing) {
   .landing-actions .primary {
     min-height: 45px;
   }
+  /* Safari sizes a stretched aspect-ratio grid item from its content height,
+     which left the photo narrower than the card. Fix the width instead. */
   .landing-scene {
+    width: 100%;
     min-height: 0;
+    align-self: start;
     aspect-ratio: 1.63;
   }
   .landing-photo::after {
@@ -1782,6 +1786,23 @@ main {
 .auth-note {
   margin: 0 0 20px;
   color: var(--soft);
+}
+.auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+  margin-bottom: 22px;
+}
+.auth .auth-actions button {
+  margin-bottom: 0;
+}
+@media (max-width: 560px) {
+  .auth-actions {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
 }
 .page .panel.empty-state > h2 {
   margin: 0;

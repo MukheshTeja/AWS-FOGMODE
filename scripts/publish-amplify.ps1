@@ -47,11 +47,23 @@ try {
 
 New-Item -Path $release -ItemType Directory -Force | Out-Null
 $zip = Join-Path $release "web-$(New-Guid).zip"
-[System.IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $web 'dist'), $zip)
+# Write entries with forward slashes: Windows PowerShell 5.1 would store backslashes,
+# and Amplify then cannot find the assets.
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$dist = (Resolve-Path -LiteralPath (Join-Path $web 'dist')).Path
+$archive = [System.IO.Compression.ZipFile]::Open($zip, 'Create')
+try {
+    Get-ChildItem -LiteralPath $dist -Recurse -File | ForEach-Object {
+        $name = $_.FullName.Substring($dist.Length + 1).Replace('\', '/')
+        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $_.FullName, $name) | Out-Null
+    }
+} finally {
+    $archive.Dispose()
+}
 $deployment = aws amplify create-deployment @awsOptions --app-id $values.AppId `
     --branch-name $Branch --output json | ConvertFrom-Json
 # Keep the signed upload URL in memory and out of the command output.
-Invoke-WebRequest -Uri $deployment.zipUploadUrl -Method Put -InFile $zip -ContentType 'application/zip' | Out-Null
+Invoke-WebRequest -UseBasicParsing -Uri $deployment.zipUploadUrl -Method Put -InFile $zip -ContentType 'application/zip' | Out-Null
 aws amplify start-deployment @awsOptions --app-id $values.AppId --branch-name $Branch `
     --job-id $deployment.jobId --query 'jobSummary.status' --output text
 
