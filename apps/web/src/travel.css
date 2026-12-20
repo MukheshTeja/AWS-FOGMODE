@@ -204,7 +204,7 @@ body {
 
 .glass-bar
   .glass-controls
-  > :is(.avatar, [aria-expanded="true"], :active, :focus-visible)::before {
+  > :is(.avatar, :active, :focus-visible)::before {
   opacity: 1;
   scale: 1;
 }
@@ -253,15 +253,6 @@ body {
 
 .glass-bar .tools button[aria-label="Toggle theme"] svg {
   fill: none;
-}
-
-.site-header .quick {
-  margin-top: 8px;
-}
-
-.site-header .quick form {
-  box-shadow: 0 7px 24px var(--shadow);
-  pointer-events: auto;
 }
 
 .phone-tabs {

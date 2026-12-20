@@ -18,3 +18,5 @@ Fog bands follow IMD visibility categories: very dense under 50 m, dense under 2
 Full dependency licences are in `apps/web/package-lock.json` and `uv.lock`.
 
 The platform-at-dawn image, winter train panorama, and travel illustrations were created with OpenAI ImageGen for Rail Relay.
+
+The README uses [Shields.io badges](https://shields.io/) with [Simple Icons logos](https://simpleicons.org/).

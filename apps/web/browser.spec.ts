@@ -190,10 +190,12 @@ test("lookup, animation states and overnight service", async ({ page }) => {
       document.documentElement.style.getPropertyValue("--wipe-r"),
     ),
   ).toMatch(/px/);
-  await btn("Search trains").first().click();
-  await expect(page.getByLabel("Quick train search")).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(page.getByLabel("Quick train search")).toHaveCount(0);
+  await expect(
+    page.getByRole("banner").getByRole("button", { name: "Search trains" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("textbox", { name: "Train name or number" }),
+  ).toBeVisible();
   for (const width of [360, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 860 });
     await expect
