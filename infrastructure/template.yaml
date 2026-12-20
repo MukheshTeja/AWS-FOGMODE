@@ -6,6 +6,10 @@ Parameters:
     Type: String
     Default: '0'
     AllowedValues: ['0', '1']
+  PublicDemo:
+    Type: String
+    Default: '1'
+    AllowedValues: ['0', '1']
   DemoOwner:
     Type: String
     Default: ''
@@ -18,7 +22,6 @@ Parameters:
 Globals:
   Function:
     Runtime: python3.12
-    CodeUri: ../backend/
     MemorySize: 384
     Timeout: 20
     Environment:
@@ -44,6 +47,13 @@ Resources:
       BranchName: main
       EnableAutoBuild: false
       Stage: DEVELOPMENT
+  BrandBranch:
+    Type: AWS::Amplify::Branch
+    Properties:
+      AppId: !GetAtt Web.AppId
+      BranchName: rail-relay
+      EnableAutoBuild: false
+      Stage: PRODUCTION
   State:
     Type: AWS::DynamoDB::Table
     DeletionPolicy: Retain
@@ -78,8 +88,19 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
+      DeletionProtection: ACTIVE
       AdminCreateUserConfig:
-        AllowAdminCreateUserOnly: true
+        AllowAdminCreateUserOnly: false
+      AutoVerifiedAttributes: [email]
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      Schema:
+        - Name: email
+          AttributeDataType: String
+          Required: true
+          Mutable: true
       UsernameConfiguration:
         CaseSensitive: false
       Policies:
@@ -95,7 +116,28 @@ Resources:
       UserPoolId: !Ref Pool
       GenerateSecret: false
       PreventUserExistenceErrors: ENABLED
-      ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      EnableTokenRevocation: true
+      AccessTokenValidity: 60
+      RefreshTokenValidity: 7
+      TokenValidityUnits: {AccessToken: minutes, RefreshToken: days}
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, aws.cognito.signin.user.admin]
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs:
+        - !Sub 'https://main.${Web.DefaultDomain}/auth/callback'
+        - !Sub 'https://rail-relay.${Web.DefaultDomain}/auth/callback'
+      LogoutURLs:
+        - !Sub 'https://main.${Web.DefaultDomain}/'
+        - !Sub 'https://rail-relay.${Web.DefaultDomain}/'
+  LoginDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref Pool
+      Domain: !Sub
+        - 'rail-relay-${StackId}'
+        - StackId: !Select [2, !Split ['/', !Ref 'AWS::StackId']]
+      ManagedLoginVersion: 1
   Api:
     Type: AWS::Serverless::HttpApi
     Properties:
@@ -105,6 +147,7 @@ Resources:
       CorsConfiguration:
         AllowOrigins:
           - !Sub 'https://main.${Web.DefaultDomain}'
+          - !Sub 'https://rail-relay.${Web.DefaultDomain}'
         AllowHeaders: [Authorization, Content-Type]
         AllowMethods: [GET, POST, PATCH, DELETE, OPTIONS]
   Bus:
@@ -138,11 +181,14 @@ Resources:
   Service:
     Type: AWS::Serverless::Function
     Properties:
+      CodeUri: ../backend/
       Handler: rail_relay.main.handler
       Environment:
         Variables:
           POOL: !Ref Pool
           CLIENT: !Ref Client
+          LOGIN_ORIGIN: !Sub 'https://${LoginDomain}.auth.${AWS::Region}.amazoncognito.com'
+          RAIL_RELAY_PUBLIC_DEMO: !Ref PublicDemo
           WEB_ORIGIN: !Sub 'https://main.${Web.DefaultDomain},https://rail-relay.${Web.DefaultDomain}'
       Events:
         Proxy:
@@ -162,12 +208,10 @@ Resources:
             - Effect: Allow
               Action: events:PutEvents
               Resource: !GetAtt Bus.Arn
-            - Effect: Allow
-              Action: [cognito-idp:AdminCreateUser, cognito-idp:AdminSetUserPassword]
-              Resource: !GetAtt Pool.Arn
   Worker:
     Type: AWS::Serverless::Function
     Properties:
+      CodeUri: ../backend/
       Handler: rail_relay.main.worker
       Environment:
         Variables:
@@ -278,5 +322,13 @@ Outputs:
     Value: !GetAtt Web.AppId
   WebOrigin:
     Value: !Sub 'https://main.${Web.DefaultDomain}'
+  BrandWebOrigin:
+    Value: !Sub 'https://rail-relay.${Web.DefaultDomain}'
   Topic:
     Value: !Ref Notices
+  UserPool:
+    Value: !Ref Pool
+  UserPoolClient:
+    Value: !Ref Client
+  LoginOrigin:
+    Value: !Sub 'https://${LoginDomain}.auth.${AWS::Region}.amazoncognito.com'

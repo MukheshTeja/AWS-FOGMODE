@@ -62,6 +62,19 @@ def test_live_mode_excludes_demo_data(api, monkeypatch):
     assert current(api, headers)["id"] == demo["id"]
 
 
+def test_standard_public_mode_preserves_saved_simulations(api, monkeypatch):
+    headers = guest(api)
+    saved = journey(api, headers)
+    monkeypatch.setenv("RAIL_RELAY_PUBLIC_DEMO", "0")
+
+    network = api.get("/api/network").json()
+    assert network["demo"] is False
+    assert network["services"] == {} and network["events"] == []
+    weather = api.get("/api/weather/stations", headers=headers).json()
+    assert weather["weatherSource"] == "Unavailable"
+    assert current(api, headers)["id"] == saved["id"]
+
+
 def play(api, monkeypatch, headers, tape):
     j = journey(api, headers)
     path = "/api/journeys/" + j["id"] + "/replay"
@@ -288,46 +301,75 @@ def test_judge_demo_login(api):
 
 
 def test_cognito_mode(api, monkeypatch):
+    import base64
+    import json
+
     import boto3
     from botocore.exceptions import ClientError
 
-    created, calls = [], []
+    calls = []
+    issuer = "https://cognito-idp.ap-south-1.amazonaws.com/pool"
+
+    def mock_token(subject, client="client-id"):
+        claims = {
+            "iss": issuer,
+            "client_id": client,
+            "token_use": "access",
+            "sub": subject,
+        }
+        payload = (
+            base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+        )
+        return f"header.{payload}.signature"
+
+    valid = {mock_token("judge-1"): "judge-1", mock_token("judge-2"): "judge-2"}
 
     class Cognito:
-        def admin_create_user(self, **kw):
-            created.append(kw["Username"])
-
-        def admin_set_user_password(self, **kw):
-            pass
-
         def get_user(self, AccessToken):
             calls.append(AccessToken)
-            if AccessToken != "a.b.c":
+            if AccessToken not in valid:
                 raise ClientError(
                     {"Error": {"Code": "NotAuthorizedException"}}, "GetUser"
                 )
-            return {"Username": "Judge-One"}
+            return {
+                "Username": "Judge-One",
+                "UserAttributes": [{"Name": "sub", "Value": valid[AccessToken]}],
+            }
 
         def global_sign_out(self, AccessToken):
             calls.append("out")
+            del valid[AccessToken]
 
     monkeypatch.setattr(boto3, "client", lambda service: Cognito())
     monkeypatch.setenv("POOL", "pool")
     monkeypatch.setenv("CLIENT", "client-id")
     monkeypatch.setenv("AWS_REGION", "ap-south-1")
-    main.cognito_cache.clear()
+    monkeypatch.setenv("LOGIN_ORIGIN", "https://login.example.com")
     health = api.get("/api/health").json()
     assert health["auth"] == "Cognito"
-    assert health["cognito"] == {"region": "ap-south-1", "client": "client-id"}
+    assert health["cognito"] == {
+        "region": "ap-south-1",
+        "client": "client-id",
+        "loginOrigin": "https://login.example.com",
+    }
     body = {"username": "judge-one", "password": "long-enough-pass"}
-    assert api.post("/api/auth/register", json=body).json() == {"cognito": True}
-    assert created == ["judge-one"]
+    assert api.post("/api/auth/register", json=body).status_code == 400
     assert api.post("/api/auth/login", json=body).status_code == 400
-    headers = {"Authorization": "Bearer a.b.c"}
+    headers = {"Authorization": "Bearer " + mock_token("judge-1")}
     state = api.get("/api/state", headers=headers).json()
     assert state["name"] == "judge-one"
-    api.get("/api/state", headers=headers)
-    assert calls.count("a.b.c") == 1  # validated tokens are cached briefly
+    saved = journey(api, headers)
+    assert (
+        api.get("/api/state", headers=headers).json()["journeys"][0]["id"]
+        == saved["id"]
+    )
+    other = {"Authorization": "Bearer " + mock_token("judge-2")}
+    assert api.get("/api/state", headers=other).json()["journeys"] == []
+    assert (
+        api.get(f"/api/journeys/{saved['id']}/risk", headers=other).status_code == 404
+    )
+    wrong_app = {"Authorization": "Bearer " + mock_token("judge-1", "other-app")}
+    assert api.get("/api/state", headers=wrong_app).status_code == 401
     assert (
         api.get("/api/state", headers={"Authorization": "Bearer x.y.z"}).status_code
         == 401
@@ -335,7 +377,7 @@ def test_cognito_mode(api, monkeypatch):
     # Guests and the judge demo still use local sessions in deployed mode.
     assert api.get("/api/state", headers=guest(api)).is_success
     assert api.delete("/api/session", headers=headers).is_success and "out" in calls
-    main.cognito_cache.clear()
+    assert api.get("/api/state", headers=headers).status_code == 401
 
 
 def test_users_cannot_reach_each_others_journeys(api):

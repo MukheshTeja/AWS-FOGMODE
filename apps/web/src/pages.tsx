@@ -18,6 +18,7 @@ import {
 import {
   api,
   authenticate,
+  cognitoSignIn,
   getHealth,
   signOut,
   stamp,
@@ -525,8 +526,8 @@ export function Notifications() {
 export function Account() {
   const register = useLocation().pathname === "/register";
   const { net, run, busy, state } = useApp();
-  const cognito = useQuery({ queryKey: ["health"], queryFn: getHealth }).data
-    ?.cognito;
+  const health = useQuery({ queryKey: ["health"], queryFn: getHealth });
+  const cognito = health.data?.cognito;
   return (
     <div className="wrap page auth-page">
       <header className="travel-heading">
@@ -540,10 +541,9 @@ export function Account() {
       <div className="auth panel">
         <p className="auth-note">
           {cognito
-            ? "Accounts are managed by Amazon Cognito. "
-            : "Local development accounts. "}
-          {net.demo &&
-            "Use a demo username. Accounts and guest journeys are separate."}
+            ? "Continue to Amazon Cognito to securely access your account. "
+            : health.data?.auth === "Local" && "Local development accounts. "}
+          {net.demo && "Accounts and guest journeys are separate."}
         </p>
         {net.demo && (
           <section className="judge">
@@ -569,43 +569,75 @@ export function Account() {
             </button>
           </section>
         )}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const body = Object.fromEntries(new FormData(e.currentTarget));
-            run(async () => {
-              await authenticate(register ? "register" : "login", body);
-              location.assign("/settings");
-            });
-          }}
-        >
-          <label>
-            Username
-            <input
-              name="username"
-              autoComplete="username"
-              pattern="[a-zA-Z0-9._\-]{3,32}"
-              required
-            />
-          </label>
-          <label>
-            Password · 10 characters minimum
-            <input
-              name="password"
-              autoComplete={register ? "new-password" : "current-password"}
-              type="password"
-              minLength={10}
-              maxLength={100}
-              required
-            />
-          </label>
-          {!state.name && !!state.journeys.length && (
-            <p>Signing in will end access to these guest journeys.</p>
-          )}
-          <button disabled={busy} className="primary">
-            {register ? "Register" : "Sign in"}
-          </button>
-        </form>
+        {cognito ? (
+          <div>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() =>
+                run(() =>
+                  cognitoSignIn(register ? "/signup" : "/oauth2/authorize"),
+                )
+              }
+            >
+              {register ? "Create account" : "Continue to sign in"}
+            </button>
+            {!register && (
+              <button
+                disabled={busy}
+                onClick={() => run(() => cognitoSignIn("/forgotPassword"))}
+              >
+                Reset password
+              </button>
+            )}
+          </div>
+        ) : (
+          health.data?.auth === "Local" && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const body = Object.fromEntries(new FormData(e.currentTarget));
+                run(async () => {
+                  await authenticate(register ? "register" : "login", body);
+                  location.assign("/settings");
+                });
+              }}
+            >
+              <label>
+                Username
+                <input
+                  name="username"
+                  autoComplete="username"
+                  pattern="[a-zA-Z0-9._\-]{3,32}"
+                  required
+                />
+              </label>
+              <label>
+                Password · 10 characters minimum
+                <input
+                  name="password"
+                  autoComplete={register ? "new-password" : "current-password"}
+                  type="password"
+                  minLength={10}
+                  maxLength={100}
+                  required
+                />
+              </label>
+              {!state.name && !!state.journeys.length && (
+                <p>Signing in will end access to these guest journeys.</p>
+              )}
+              <button disabled={busy} className="primary">
+                {register ? "Register" : "Sign in"}
+              </button>
+            </form>
+          )
+        )}
+        {health.isError && (
+          <p role="alert">
+            Sign-in is unavailable.{" "}
+            <button onClick={() => void health.refetch()}>Retry</button>
+          </p>
+        )}
         <Link to={register ? "/login" : "/register"}>
           {register ? "Already registered? Sign in" : "Create an account"}
         </Link>
@@ -639,15 +671,7 @@ export function Settings() {
           </small>
         </div>
         {state.name ? (
-          <button
-            onClick={() =>
-              run(async () => {
-                await api("session", undefined, "DELETE");
-                signOut();
-                location.assign("/");
-              })
-            }
-          >
+          <button onClick={() => run(signOut)}>
             <LogOut />
             Sign out
           </button>

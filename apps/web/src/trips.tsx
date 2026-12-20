@@ -7,7 +7,14 @@ import {
   Trash2,
   TrainFront,
 } from "lucide-react";
-import { api, clock, useApp, type WatchedTrip } from "./data";
+import {
+  api,
+  clock,
+  stamp,
+  useApp,
+  type Journey,
+  type WatchedTrip,
+} from "./data";
 import { formatDate } from "./date-field";
 
 const WORDS: Record<string, string> = {
@@ -183,6 +190,51 @@ export function WatchedTrips({ heading = true }: { heading?: boolean }) {
           <Link to="/plan?connection=1">Check a connection →</Link>
         </div>
       )}
+    </section>
+  );
+}
+
+export function JourneyHistory({ journeys }: { journeys: Journey[] }) {
+  const { net } = useApp();
+  if (!journeys.length) return null;
+
+  return (
+    <section className="trips" aria-label="Saved journey history">
+      <h2>Saved journey history</h2>
+      {journeys.map((journey) => (
+        <article className="panel trip-card" key={journey.id}>
+          <div className="trip-head">
+            <div>
+              <small>{formatDate(journey.query.day)} · Simulation</small>
+              <h3>
+                {net.stations[journey.query.origin]?.name ??
+                  journey.query.origin}
+                <ArrowRight size={16} aria-hidden="true" />
+                {net.stations[journey.query.destination]?.name ??
+                  journey.query.destination}
+              </h3>
+            </div>
+            <span className="trip-badge">{journey.level}</span>
+          </div>
+          <details>
+            <summary>Update history</summary>
+            {journey.history?.length ? (
+              <ul>
+                {journey.history
+                  .slice()
+                  .reverse()
+                  .map((entry, index) => (
+                    <li key={`${entry.at}-${index}`}>
+                      {stamp(entry.at)} · {entry.scenario.kind}
+                    </li>
+                  ))}
+              </ul>
+            ) : (
+              <p>No updates were recorded for this journey.</p>
+            )}
+          </details>
+        </article>
+      ))}
     </section>
   );
 }
