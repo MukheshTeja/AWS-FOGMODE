@@ -20,7 +20,6 @@ import {
   Sun,
   X,
   UserRound,
-  Radio,
   Home as HomeIcon,
   Route as RouteIcon,
   TrainFront,
@@ -34,7 +33,6 @@ import {
   type Variants,
 } from "motion/react";
 import { Context, loadState, useNetwork } from "./data";
-import { Home, Planner } from "./planner";
 import { Journeys, Command } from "./journeys";
 import {
   WeatherPage,
@@ -238,22 +236,14 @@ function App() {
                     notify,
                   }}
                 >
-                  {net.data.demo && pathname !== "/" && (
-                    <div className="wrap mode">
-                      <Radio />{" "}
-                      {pathname.startsWith("/train") && net.data.live
-                        ? "Train reports and demo schedules · IST"
-                        : "Demo journeys · IST"}
-                    </div>
-                  )}
                   <Routes location={location}>
                     <Route
                       path="/"
-                      element={net.data.demo ? <Home /> : <LiveHome />}
+                      element={<LiveHome />}
                     />
                     <Route
                       path="/plan"
-                      element={net.data.demo ? <Planner /> : <LivePlanner />}
+                      element={<LivePlanner />}
                     />
                     <Route path="/journeys" element={<Journeys />} />
                     <Route path="/journeys/:id" element={<Command />} />
