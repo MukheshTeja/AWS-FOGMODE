@@ -133,7 +133,7 @@ app.include_router(whatif.router)
 handler = Mangum(app, lifespan="off")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[os.getenv("WEB_ORIGIN", "http://localhost:5173")],
+    allow_origins=os.getenv("WEB_ORIGIN", "http://localhost:5173").split(","),
     allow_methods=["GET", "POST", "DELETE", "PATCH"],
     allow_headers=["Authorization", "Content-Type"],
 )

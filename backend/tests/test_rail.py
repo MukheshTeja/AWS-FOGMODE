@@ -452,3 +452,27 @@ def test_provider_out_of_credits(monkeypatch):
     with pytest.raises(HTTPException) as e:
         provider.fetch("trains/12230", {}, dict, 1)
     assert e.value.status_code == 503 and "credits" in e.value.detail
+
+
+def test_key_comes_from_ssm_on_aws(monkeypatch):
+    import sys
+    import types
+
+    calls = []
+
+    class Client:
+        def get_parameter(self, Name, WithDecryption):
+            calls.append((Name, WithDecryption))
+            return {"Parameter": {"Value": "from-ssm"}}
+
+    monkeypatch.setitem(
+        sys.modules, "boto3", types.SimpleNamespace(client=lambda name: Client())
+    )
+    monkeypatch.delenv("IRCTC_API_KEY", raising=False)
+    monkeypatch.setenv("IRCTC_ENABLED", "1")
+    monkeypatch.setenv("AWS_LAMBDA_FUNCTION_NAME", "Service")
+    monkeypatch.setenv("IRCTC_KEY_PARAMETER", "/rail-relay/irctc-api-key")
+    monkeypatch.setattr(p, "stored_key", None)
+    assert p.enabled()
+    assert p.api_key() == "from-ssm"
+    assert calls == [("/rail-relay/irctc-api-key", True)]

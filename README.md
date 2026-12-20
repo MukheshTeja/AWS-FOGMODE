@@ -65,7 +65,7 @@ Open the [web app](http://127.0.0.1:5173), the [API health endpoint](http://127.
 ### Choose a data mode
 
 - **Demo.** Set `RAIL_RELAY_DEMO=1` in the root `.env`, then restart the API. Choose **Start demo** on Home or **Start judge demo** from sign-in. The demo uses an illustrative timetable and labels scripted updates as simulation or replay.
-- **Local railway lookup.** Set `IRCTC_ENABLED=1` and `IRCTC_API_KEY` in the ignored root `.env`. Use a key from an authorized subscription and review the [provider terms](https://irctc.dev/terms/). The server keeps the key out of the frontend bundle. The Lambda deployment disables this integration.
+- **Local railway lookup.** Set `IRCTC_ENABLED=1` and `IRCTC_API_KEY` in the ignored root `.env`. Use a key from an authorized subscription and review the [provider terms](https://irctc.dev/terms/). The server keeps the key out of the frontend bundle. On AWS, the Lambdas read the key from the SSM SecureString `/rail-relay/irctc-api-key` instead.
 - **Weather.** The server uses Open-Meteo by default. Use `WEATHER_LIVE=0` for deterministic demo weather. Set `OPEN_METEO_API_KEY` to use the commercial endpoint when your plan requires it. [Open-Meteo forecast API](https://open-meteo.com/en/docs)
 
 | Setting | Purpose |
