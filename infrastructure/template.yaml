@@ -110,25 +110,8 @@ Resources:
           RequireSymbols: false
           RequireUppercase: false
           RequireLowercase: false
-  # Google sign-in. The client ID and secret live in Secrets Manager
-  # (rail-relay/google-oauth), never in this repository.
-  GoogleProvider:
-    Type: AWS::Cognito::UserPoolIdentityProvider
-    Properties:
-      UserPoolId: !Ref Pool
-      ProviderName: Google
-      ProviderType: Google
-      ProviderDetails:
-        client_id: '{{resolve:secretsmanager:rail-relay/google-oauth:SecretString:client_id}}'
-        client_secret: '{{resolve:secretsmanager:rail-relay/google-oauth:SecretString:client_secret}}'
-        authorize_scopes: openid email profile
-      AttributeMapping:
-        email: email
-        email_verified: email_verified
-        name: name
   Client:
     Type: AWS::Cognito::UserPoolClient
-    DependsOn: GoogleProvider
     Properties:
       UserPoolId: !Ref Pool
       GenerateSecret: false
@@ -140,7 +123,7 @@ Resources:
       AllowedOAuthFlowsUserPoolClient: true
       AllowedOAuthFlows: [code]
       AllowedOAuthScopes: [openid, aws.cognito.signin.user.admin]
-      SupportedIdentityProviders: [COGNITO, Google]
+      SupportedIdentityProviders: [COGNITO]
       CallbackURLs:
         - !Sub 'https://main.${Web.DefaultDomain}/auth/callback'
         - !Sub 'https://rail-relay.${Web.DefaultDomain}/auth/callback'
