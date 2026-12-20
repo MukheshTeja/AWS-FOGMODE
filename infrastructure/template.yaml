@@ -137,7 +137,7 @@ Resources:
       Domain: !Sub
         - 'rail-relay-${StackId}'
         - StackId: !Select [2, !Split ['/', !Ref 'AWS::StackId']]
-      ManagedLoginVersion: 1
+      ManagedLoginVersion: 2
   Api:
     Type: AWS::Serverless::HttpApi
     Properties:
