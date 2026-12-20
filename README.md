@@ -208,7 +208,7 @@ HTTP `401` indicates an expired or missing session. `404` means a resource is mi
 
 The SAM template defines manual Amplify hosting, a Cognito user pool, API Gateway, a FastAPI Lambda, DynamoDB, and a separate event worker. It leaves the demo and schedule disabled by default. Follow the [AWS runbook](docs/aws.md) for build commands, change-set review, frontend upload, smoke tests, and cleanup.
 
-AWS sign-in and deployment are separate steps. This repository has no verified public deployment URL. The Lambda setup excludes the local railway integration. The installable web app can be distributed from an HTTPS URL and does not have an App Store or Google Play package.
+The [AWS-hosted Rail Relay app](https://rail-relay.d2bmbxb7oio3qq.amplifyapp.com/) runs in Sydney. Cognito hosts registration, email verification, sign-in and password recovery. Saved journeys, connection history, alerts and preferences are stored in each account's DynamoDB workspace. The public app uses the standard frontend, with previously saved simulations available in account history. Weather forecasts use Open-Meteo where available. Live railway lookup requires a provider permitted for hosted use.
 
 ## Verification
 

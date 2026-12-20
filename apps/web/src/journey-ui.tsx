@@ -311,16 +311,11 @@ function JourneyForm({
             {error}
           </p>
         )}
-        {!net.live && (
-          <p className="journey-error">
-            Train schedules are unavailable right now.
-          </p>
-        )}
         <button
           className="primary journey-submit"
           type="submit"
           aria-busy={pending}
-          disabled={!net.live || pending}
+          disabled={pending}
         >
           {pending ? "Searching…" : booked ? "Check connection" : "Find trains"}{" "}
           {pending ? <CalendarClock size={18} /> : <ArrowRight size={18} />}
@@ -370,7 +365,8 @@ const keyOf = (option: Option) =>
 const changeLabel = (count: number) =>
   count === 0 ? "Direct" : count === 1 ? "1 change" : `${count} changes`;
 
-const arrivalOf = (option: Option) => option.legs[option.legs.length - 1].arrival;
+const arrivalOf = (option: Option) =>
+  option.legs[option.legs.length - 1].arrival;
 const journeyMinutes = (option: Option) =>
   arrivalOf(option) - option.legs[0].departure;
 const tightest = (option: Option) =>
@@ -603,9 +599,7 @@ function SearchResults({
     ...[0, 1, 2, 3].map((count) => ({
       key: String(count),
       label: changeLabel(count),
-      options: ordered.filter(
-        (option) => changesOf(option).length === count,
-      ),
+      options: ordered.filter((option) => changesOf(option).length === count),
     })),
   ].filter((group) => group.key === "all" || group.options.length);
   const active =
@@ -839,7 +833,7 @@ export function LivePlanner() {
         { origin, destination, day, preferences },
         "POST",
       ),
-    enabled: net.live && !!origin && !!destination && !booked,
+    enabled: !!origin && !!destination && !booked,
   });
   const watchRequest: WatchRequest = {
     first: first ?? "",
@@ -854,7 +848,7 @@ export function LivePlanner() {
     queryKey: ["journey-check", url.toString(), preferences],
     queryFn: () =>
       api<ConnectionCheck>("rail/connection", watchRequest, "POST"),
-    enabled: net.live && !!first,
+    enabled: !!first,
   });
   const result = booked ? connection : search;
   const resultsPanel = useRef<HTMLElement>(null);
@@ -1011,7 +1005,7 @@ export function LiveHome() {
         <div className="landing-scene" ref={setVisual}>
           <div className="landing-photo">
             <img
-              src="/platform-dawn.jpg"
+              src="/platform-dawn.webp"
               alt=""
               width={1484}
               height={1060}

@@ -167,25 +167,25 @@ export type Health = {
   mode: string;
   weather: string;
   auth: "Cognito" | "Local";
-  cognito: { region: string; client: string } | null;
+  cognito: { client: string; loginOrigin: string } | null;
 };
 const sessionKey = "rail-relay-session";
 const refreshKey = "rail-relay-refresh";
+const loginKey = "rail-relay-sign-in";
+export const authCallback = "/auth/callback";
 let token = migrateStorageKey("fog-session", sessionKey);
 migrateStorageKey("fog-refresh", refreshKey);
 let pending: Promise<void> | undefined;
 let health: Promise<Health> | undefined;
 export function getHealth() {
   health ??= fetch((import.meta.env.VITE_API_URL || "") + "/api/health")
-    .then((r) => r.json() as Promise<Health>)
-    .catch(() => {
+    .then((r) => {
+      if (!r.ok) throw Error("Sign-in configuration is unavailable");
+      return r.json() as Promise<Health>;
+    })
+    .catch((error) => {
       health = undefined;
-      return {
-        mode: "Simulation",
-        weather: "Sample",
-        auth: "Local",
-        cognito: null,
-      } as Health;
+      throw error;
     });
   return health;
 }
@@ -196,49 +196,86 @@ function keep(next: string | null, refresh?: string | null) {
   if (refresh) localStorage.setItem(refreshKey, refresh);
   else if (refresh === null || !next) localStorage.removeItem(refreshKey);
 }
-// Deployed mode: the browser talks to Cognito directly, so passwords never
-// pass through the Rail Relay API. InitiateAuth needs no AWS credentials.
-async function cognitoAuth(params: Record<string, string>, flow: string) {
-  const { cognito } = await getHealth();
-  if (!cognito) throw Error("Cognito is not configured");
-  const response = await fetch(
-    "https://cognito-idp." + cognito.region + ".amazonaws.com/",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-amz-json-1.1",
-        "X-Amz-Target": "AWSCognitoIdentityProviderService.InitiateAuth",
-      },
-      body: JSON.stringify({
-        AuthFlow: flow,
-        ClientId: cognito.client,
-        AuthParameters: params,
-      }),
-      signal: AbortSignal.timeout(15000),
-    },
-  );
-  const result = await response.json().catch(() => ({}));
-  const tokens = result.AuthenticationResult;
-  if (!response.ok || !tokens?.AccessToken)
-    throw Error(
-      result.ChallengeName
-        ? "This account needs a step Rail Relay does not support."
-        : "Check username and password",
-    );
-  keep(
-    tokens.AccessToken,
-    tokens.RefreshToken ?? localStorage.getItem(refreshKey),
-  );
+function base64url(bytes: Uint8Array) {
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
 }
-async function renew() {
+
+export async function cognitoSignIn(
+  path: "/oauth2/authorize" | "/signup" | "/forgotPassword",
+) {
+  const { cognito } = await getHealth();
+  if (!cognito?.loginOrigin)
+    throw Error("The sign-in service is unavailable. Try again.");
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)),
+  );
+  sessionStorage.setItem(loginKey, JSON.stringify({ state, verifier }));
+  const url = new URL(path, cognito.loginOrigin);
+  url.search = new URLSearchParams({
+    client_id: cognito.client,
+    redirect_uri: location.origin + authCallback,
+    response_type: "code",
+    scope: "openid aws.cognito.signin.user.admin",
+    state,
+    code_challenge: base64url(challenge),
+    code_challenge_method: "S256",
+  }).toString();
+  location.assign(url);
+}
+
+async function exchange(params: Record<string, string>) {
+  const { cognito } = await getHealth();
+  if (!cognito?.loginOrigin)
+    throw Error("The sign-in service is unavailable. Try again.");
+  const response = await fetch(new URL("/oauth2/token", cognito.loginOrigin), {
+    method: "POST",
+    body: new URLSearchParams({ ...params, client_id: cognito.client }),
+    signal: AbortSignal.timeout(15000),
+  });
+  const tokens = response.ok && (await response.json());
+  if (!tokens?.access_token) throw Error("Sign-in expired. Please try again.");
+  return tokens as { access_token: string; refresh_token?: string };
+}
+
+export async function completeSignIn(params: URLSearchParams) {
+  const pendingLogin = JSON.parse(sessionStorage.getItem(loginKey) ?? "null");
+  sessionStorage.removeItem(loginKey);
+  const code = params.get("code");
+  if (
+    !pendingLogin?.verifier ||
+    params.get("state") !== pendingLogin.state ||
+    !code
+  )
+    throw Error("This sign-in request expired. Please start again.");
+  const tokens = await exchange({
+    grant_type: "authorization_code",
+    code,
+    code_verifier: pendingLogin.verifier,
+    redirect_uri: location.origin + authCallback,
+  });
+  keep(tokens.access_token, tokens.refresh_token ?? null);
+}
+
+let renewing: Promise<boolean> | undefined;
+function renew() {
   const refresh = localStorage.getItem(refreshKey);
-  if (!refresh) return false;
-  try {
-    await cognitoAuth({ REFRESH_TOKEN: refresh }, "REFRESH_TOKEN_AUTH");
-    return true;
-  } catch {
-    return false;
-  }
+  if (!refresh) return Promise.resolve(false);
+  renewing ??= exchange({ grant_type: "refresh_token", refresh_token: refresh })
+    .then((tokens) => {
+      if (localStorage.getItem(refreshKey) !== refresh) return false;
+      keep(tokens.access_token, tokens.refresh_token ?? refresh);
+      return true;
+    })
+    .catch(() => false)
+    .finally(() => {
+      renewing = undefined;
+    });
+  return renewing;
 }
 export async function api<T>(
   path: string,
@@ -246,13 +283,15 @@ export async function api<T>(
   method = body ? "POST" : "GET",
   retry = true,
 ): Promise<T> {
+  const requestToken = token;
+  const requestRefresh = localStorage.getItem(refreshKey);
   const response = await fetch(
     (import.meta.env.VITE_API_URL || "") + "/api/" + path,
     {
       method,
       headers: {
         "Content-Type": "application/json",
-        Authorization: "Bearer " + (token || ""),
+        Authorization: "Bearer " + (requestToken || ""),
       },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(15000),
@@ -263,8 +302,16 @@ export async function api<T>(
     .catch(() => ({ detail: "Start the Rail Relay API and retry." }));
   if (!response.ok) {
     if (response.status === 401 && !path.startsWith("auth/")) {
-      if (retry && (await renew())) return api<T>(path, body, method, false);
-      keep(null);
+      if (
+        retry &&
+        requestRefresh &&
+        requestRefresh === localStorage.getItem(refreshKey)
+      ) {
+        if (token !== requestToken || (await renew())) {
+          return api<T>(path, body, method, false);
+        }
+      }
+      if (token === requestToken) keep(null);
       throw Error("Session expired. Reload to continue.");
     }
     throw Error(result.detail || "Could not complete request. Try again.");
@@ -272,23 +319,25 @@ export async function api<T>(
   return result;
 }
 export async function authenticate(mode: string, body?: unknown) {
-  const { cognito } = await getHealth();
-  if (cognito && (mode === "login" || mode === "register")) {
-    const { username, password } = body as Record<string, string>;
-    if (mode === "register") await api("auth/register", body, "POST");
-    await cognitoAuth(
-      { USERNAME: username.toLowerCase(), PASSWORD: password },
-      "USER_PASSWORD_AUTH",
-    );
-    return;
-  }
   keep(
     (await api<{ token: string }>("auth/" + mode, body, "POST")).token,
     null,
   );
 }
-export function signOut() {
+export async function signOut() {
+  const { cognito } = await getHealth();
+  await api("session", undefined, "DELETE");
   keep(null);
+  if (cognito?.loginOrigin) {
+    const url = new URL("/logout", cognito.loginOrigin);
+    url.search = new URLSearchParams({
+      client_id: cognito.client,
+      logout_uri: location.origin + "/",
+    }).toString();
+    location.assign(url);
+    return;
+  }
+  location.assign("/");
 }
 export async function loadState() {
   if (!token) {

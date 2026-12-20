@@ -30,7 +30,7 @@ import {
 import { Level, MapView, Timeline } from "./visual";
 import { Preferences } from "./planner";
 import { formatDate } from "./date-field";
-import { WatchedTrips } from "./trips";
+import { JourneyHistory, WatchedTrips } from "./trips";
 export function Journeys() {
   const { state, net } = useApp();
   if (!net.demo)
@@ -50,6 +50,7 @@ export function Journeys() {
           </Link>
         </header>
         <WatchedTrips heading={false} />
+        <JourneyHistory journeys={state.journeys} />
       </div>
     );
   return (
@@ -98,9 +99,16 @@ export function Journeys() {
   );
 }
 export function Command() {
-  const { state } = useApp(),
+  const { state, net } = useApp(),
     { id } = useParams();
   const j = state.journeys.find((x) => x.id === id);
+  if (j && !net.demo)
+    return (
+      <div className="wrap page">
+        <Link to="/journeys">My journeys</Link>
+        <JourneyHistory journeys={[j]} />
+      </div>
+    );
   return j ? (
     <Monitor j={j} key={j.id + ":" + j.version} />
   ) : (

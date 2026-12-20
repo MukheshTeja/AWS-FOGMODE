@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import datetime
 import hashlib
 import json
@@ -46,7 +47,6 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-cognito_cache = {}
 DEMO_EVENT_SOURCE = "rail-relay.demo"
 
 
@@ -56,6 +56,10 @@ def cognito():
 
 def demo_enabled():
     return os.getenv("RAIL_RELAY_DEMO", os.getenv("FOG_DEMO")) == "1"
+
+
+def public_demo_enabled():
+    return demo_enabled() and os.getenv("RAIL_RELAY_PUBLIC_DEMO", "1") == "1"
 
 
 def require_demo():
@@ -74,28 +78,52 @@ def workspace(owner, name=None, expires=None):
     }
     if expires:
         data["expires"] = expires
-    store.save(owner, 0, data)
+    try:
+        store.save(owner, 0, data)
+    except HTTPException as error:
+        if error.status_code != 409:
+            raise
 
 
 def cognito_owner(token):
     """Validate a Cognito access token with GetUser and map it to the user's workspace."""
-    key = digest(token)
-    hit = cognito_cache.get(key)
-    if hit and hit[1] > now():
-        return hit[0]
     import boto3
     from botocore.exceptions import ClientError
 
+    # GetUser authenticates the token. These checks restrict it to this app and pool.
+    _, payload, _ = token.split(".")
+    try:
+        claims = json.loads(
+            base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
+        )
+    except (ValueError, UnicodeError):
+        raise HTTPException(401, "Session expired") from None
+    issuer = f"https://cognito-idp.{os.environ['AWS_REGION']}.amazonaws.com/{os.environ['POOL']}"
+    if not isinstance(claims, dict) or (
+        claims.get("iss"),
+        claims.get("client_id"),
+        claims.get("token_use"),
+    ) != (issuer, os.environ["CLIENT"], "access"):
+        raise HTTPException(401, "Session expired")
+
     try:
         user = boto3.client("cognito-idp").get_user(AccessToken=token)
-    except ClientError:
-        raise HTTPException(401, "Session expired") from None
+    except ClientError as error:
+        if error.response["Error"]["Code"] in (
+            "NotAuthorizedException",
+            "UserNotFoundException",
+        ):
+            raise HTTPException(401, "Session expired") from None
+        raise HTTPException(503, "Sign-in service unavailable. Try again.") from None
+    attributes = {
+        attribute["Name"]: attribute["Value"] for attribute in user["UserAttributes"]
+    }
+    subject = attributes.get("sub")
+    if not subject or subject != claims.get("sub"):
+        raise HTTPException(401, "Session expired")
     name = user["Username"].lower()
-    owner = "user:" + digest(name)
+    owner = "user:" + digest(issuer + "/" + subject)
     workspace(owner, name)
-    if len(cognito_cache) > 500:
-        cognito_cache.clear()
-    cognito_cache[key] = (owner, now() + 300)
     return owner
 
 
@@ -136,6 +164,8 @@ app.add_middleware(
     allow_origins=os.getenv("WEB_ORIGIN", "http://localhost:5173").split(","),
     allow_methods=["GET", "POST", "DELETE", "PATCH"],
     allow_headers=["Authorization", "Content-Type"],
+    # Let browsers reuse CORS preflight answers instead of repeating them.
+    max_age=7200,
 )
 
 
@@ -187,52 +217,25 @@ def auth(mode: str, request: Request, body: Auth | None = None):
         throttle(request)
         owner = "demo:" + uid()
     elif mode != "guest":
+        if cognito():
+            raise HTTPException(400, "Continue to the secure sign-in page")
         if not body or mode not in ("login", "register"):
             raise HTTPException(400, "Enter account details")
         throttle(request)
         name = body.username.lower()
         owner = "user:" + digest(name)
-        if cognito():
-            # Deployed mode: Cognito owns identities. The browser signs in to
-            # Cognito directly; the API only creates users because the pool
-            # disallows self sign-up.
-            if mode == "login":
-                raise HTTPException(400, "Sign in with Cognito")
-            import boto3
-            from botocore.exceptions import ClientError
-
-            client = boto3.client("cognito-idp")
-            try:
-                client.admin_create_user(
-                    UserPoolId=os.environ["POOL"],
-                    Username=name,
-                    MessageAction="SUPPRESS",
-                )
-                client.admin_set_user_password(
-                    UserPoolId=os.environ["POOL"],
-                    Username=name,
-                    Password=body.password,
-                    Permanent=True,
-                )
-            except ClientError:
-                raise HTTPException(
-                    400, "Choose another username or a longer password"
-                ) from None
-            workspace(owner, name)
-            return {"cognito": True}
-        else:
-            key = "auth:" + digest(name)
-            rev, user = store.read(key)
-            salt = user.get("salt", uid())
-            password = hashlib.scrypt(
-                body.password.encode(), salt=salt.encode(), n=2**14, r=8, p=1
-            ).hex()
-            if mode == "register":
-                if rev:
-                    raise HTTPException(409, "Username unavailable")
-                store.save(key, 0, {"salt": salt, "password": password})
-            elif not secrets.compare_digest(password, user.get("password", "")):
-                raise HTTPException(401, "Check username and password")
+        key = "auth:" + digest(name)
+        rev, user = store.read(key)
+        salt = user.get("salt", uid())
+        password = hashlib.scrypt(
+            body.password.encode(), salt=salt.encode(), n=2**14, r=8, p=1
+        ).hex()
+        if mode == "register":
+            if rev:
+                raise HTTPException(409, "Username unavailable")
+            store.save(key, 0, {"salt": salt, "password": password})
+        elif not secrets.compare_digest(password, user.get("password", "")):
+            raise HTTPException(401, "Check username and password")
     token = secrets.token_urlsafe(32)
     expires = now() + 86400
     store.save("token:" + digest(token), 0, {"owner": owner, "expires": expires})
@@ -249,7 +252,6 @@ def logout(authorization: str = Header(...), owner=Depends(session)):
     if cognito() and token.count(".") == 2:
         import boto3
 
-        cognito_cache.pop(digest(token), None)
         boto3.client("cognito-idp").global_sign_out(AccessToken=token)
         return {"ok": True}
     key = "token:" + digest(token)
@@ -295,13 +297,13 @@ GAP = int(os.getenv("REPLAY_GAP", "30"))
 @app.get("/api/health")
 def health():
     return {
-        "mode": "Simulation and replay" if demo_enabled() else "Live sources",
+        "mode": "Simulation and replay" if public_demo_enabled() else "Live sources",
         "model": "trend-v1",
         "weather": (
             "Open-Meteo"
             if live_weather.enabled()
             else "Sample"
-            if demo_enabled()
+            if public_demo_enabled()
             else "Unavailable"
         ),
         "auth": "Cognito" if cognito() else "Local",
@@ -309,6 +311,7 @@ def health():
         "cognito": {
             "region": os.getenv("AWS_REGION", ""),
             "client": os.environ["CLIENT"],
+            "loginOrigin": os.getenv("LOGIN_ORIGIN"),
         }
         if cognito()
         else None,
@@ -325,7 +328,7 @@ def network(day: datetime.date | None = None):
     day = day or datetime.datetime.now(IST).date()
     if not 2000 <= day.year <= 2099:
         raise HTTPException(422, "Unsupported date")
-    demo = demo_enabled()
+    demo = public_demo_enabled()
     events = (
         [
             {
@@ -414,7 +417,7 @@ def station_weather(day: datetime.date | None = None, owner=Depends(session)):
         raise HTTPException(422, "Unsupported date")
     _, data = store.read(owner)
     personal = list(data.get("places", []))
-    if demo_enabled():
+    if public_demo_enabled():
         seen = {p["code"] for p in personal}
         for j in reversed(data.get("journeys", {}).values()):
             for code in [
@@ -445,7 +448,7 @@ def station_weather(day: datetime.date | None = None, owner=Depends(session)):
     weather = {}
     for s in chosen:
         hours = places.day_hours(grids.get(points[s["code"]]), day)
-        if demo_enabled() and s["code"] in stations and not any(hours):
+        if public_demo_enabled() and s["code"] in stations and not any(hours):
             hours = [conditions(s["code"], midnight(day) + h * 60) for h in range(24)]
         weather[s["code"]] = hours
     sources = {w["source"] for hours in weather.values() for w in hours if w}

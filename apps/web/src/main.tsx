@@ -32,7 +32,13 @@ import {
   motion,
   type Variants,
 } from "motion/react";
-import { Context, loadState, useNetwork } from "./data";
+import {
+  authCallback,
+  completeSignIn,
+  Context,
+  loadState,
+  useNetwork,
+} from "./data";
 import { Journeys, Command } from "./journeys";
 import {
   WeatherPage,
@@ -289,10 +295,36 @@ function App() {
     </MotionConfig>
   );
 }
+
+function SignInReturn() {
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    history.replaceState(null, "", authCallback);
+    completeSignIn(params)
+      .then(() => location.replace("/journeys"))
+      .catch((error: Error) => setError(error.message));
+  }, []);
+
+  return (
+    <main className="wrap page auth-page">
+      <h1>Signing in to Rail Relay</h1>
+      {error ? (
+        <div role="alert">
+          <p>{error}</p>
+          <a href="/login">Return to sign in</a>
+        </div>
+      ) : (
+        <p role="status">Finishing secure sign-in…</p>
+      )}
+    </main>
+  );
+}
+
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={client}>
     <BrowserRouter>
-      <App />
+      {location.pathname === authCallback ? <SignInReturn /> : <App />}
     </BrowserRouter>
   </QueryClientProvider>,
 );
