@@ -2,8 +2,6 @@ import { lazy, Suspense, useMemo, useState } from "react";
 import {
   Link,
   useLocation,
-  useNavigate,
-  useParams,
   useSearchParams,
 } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -25,23 +23,16 @@ import {
   stamp,
   useApp,
   useStationWeather,
-  type Train,
 } from "./data";
-import { MapView, Timeline } from "./visual";
 import { Preferences } from "./planner";
-import { RailDesk, RailUnavailable } from "./rail";
-import { Glide, Action, Reveal } from "./interactions";
-import { DateField, formatDate } from "./date-field";
+import { RailDesk } from "./rail";
+import { Action } from "./interactions";
+import { formatDate } from "./date-field";
 import { bandLabel, fogColor, visibilityBand } from "./fog-forecast";
 import { useBrowserAlerts } from "./notify";
 
 const StationWeatherMap = lazy(() => import("./fogmap"));
 export function Tracker() {
-  const { net } = useApp(),
-    { id } = useParams(),
-    [url] = useSearchParams();
-  const live = net.live && !id && !url.has("demo");
-  const go = useNavigate();
   return (
     <div className="wrap page">
       <div className="split travel-heading">
@@ -51,97 +42,9 @@ export function Tracker() {
             See its timetable, last reported stop, and weather along the route.
           </p>
         </div>
-        {net.demo && net.live && (
-          <Glide
-            label="Tracker source"
-            value={live ? 0 : 1}
-            onChange={(i) => go(i ? "/train?demo=" : "/train")}
-            items={["Train search", "Demo timetable"]}
-          />
-        )}
       </div>
-      {!net.demo ? (
-        net.live ? (
-          <RailDesk />
-        ) : (
-          <RailUnavailable />
-        )
-      ) : live ? (
-        <RailDesk />
-      ) : (
-        <DemoTracker key={url.toString()} />
-      )}
+      <RailDesk />
     </div>
-  );
-}
-function DemoTracker() {
-  const { net } = useApp(),
-    { id } = useParams(),
-    [url] = useSearchParams();
-  const [number, set] = useState(id || "10101"),
-    [date, day] = useState(url.get("day") || net.day),
-    [query, filter] = useState(url.get("demo") || "");
-  const train = useQuery({
-    queryKey: ["train", number, date],
-    queryFn: () =>
-      api<Train>(
-        "train/" +
-          encodeURIComponent(number) +
-          "?day=" +
-          encodeURIComponent(date),
-      ),
-    retry: false,
-  });
-  return (
-    <Reveal loading={train.isLoading}>
-      <div className="columns">
-        <div className="panel">
-          <h2>Demo timetable</h2>
-          <div className="fields">
-            <label>
-              Search demo trains
-              <input
-                value={query}
-                placeholder="Name or number"
-                onChange={(e) => filter(e.target.value)}
-              />
-            </label>
-            <DateField
-              label="Service date"
-              value={date}
-              onChange={(e) => day(e.target.value)}
-            />
-          </div>
-          {train.data ? (
-            <>
-              <Timeline train={train.data} />
-              <MapView codes={train.data.stops.map((s) => s.code)} />
-            </>
-          ) : (
-            <p>{train.error?.message || "Loading train…"}</p>
-          )}
-        </div>
-        <aside className="panel choices">
-          <h2>Services</h2>
-          {Object.entries(net.services)
-            .filter(([n, v]) =>
-              (n + v.name).toLowerCase().includes(query.toLowerCase()),
-            )
-            .map(([n, v]) => (
-              <button
-                key={n}
-                aria-pressed={n === number}
-                onClick={() => set(n)}
-              >
-                {n} · {v.name}
-              </button>
-            ))}
-          {!Object.entries(net.services).some(([n, v]) =>
-            (n + v.name).toLowerCase().includes(query.toLowerCase()),
-          ) && <p>No matching demo trains</p>}
-        </aside>
-      </div>
-    </Reveal>
   );
 }
 const legendBands = [

@@ -170,12 +170,31 @@ requests = []
 gates = [Lock() for _ in range(32)]
 
 
+stored_key = None
+
+
+def api_key():
+    """Read the key from the environment locally, or from SSM on AWS."""
+    global stored_key
+    if os.getenv("IRCTC_API_KEY"):
+        return os.environ["IRCTC_API_KEY"]
+    name = os.getenv("IRCTC_KEY_PARAMETER")
+    if not name:
+        return ""
+    if stored_key is None:
+        try:
+            import boto3
+
+            stored_key = boto3.client("ssm").get_parameter(
+                Name=name, WithDecryption=True
+            )["Parameter"]["Value"]
+        except Exception:
+            return ""
+    return stored_key
+
+
 def enabled():
-    return (
-        bool(os.getenv("IRCTC_API_KEY"))
-        and os.getenv("IRCTC_ENABLED", "1") == "1"
-        and not os.getenv("AWS_LAMBDA_FUNCTION_NAME")
-    )
+    return os.getenv("IRCTC_ENABLED", "1") == "1" and bool(api_key())
 
 
 def fetch(resource, params, schema, ttl, *, root=False):
@@ -200,7 +219,7 @@ def fetch(resource, params, schema, ttl, *, root=False):
                 "https://api.irctc.dev/api/v1/" + resource,
                 params=params,
                 headers={
-                    "x-api-key": os.environ["IRCTC_API_KEY"],
+                    "x-api-key": api_key(),
                     "accept": "application/json",
                 },
                 timeout=11,

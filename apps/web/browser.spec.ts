@@ -2,10 +2,13 @@ import { test, expect } from "@playwright/test";
 test("protect a connection", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/");
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Start judge demo" }).click();
+  await page.waitForURL("**/journeys");
+  await page.getByRole("link", { name: /New Delhi.*Lucknow/ }).click();
+  await page.getByText("Journey timeline").waitFor();
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Start demo").click();
   await expect(page.getByText(/Low risk ·/).first()).toBeVisible();
   await button("What if?").click();
   await page.getByRole("slider").first().fill("60");
@@ -22,18 +25,15 @@ test("protect a connection", async ({ page }) => {
   ).toBeVisible();
   await button("Mark all read").click();
   await expect(button("Mark all read")).toBeDisabled();
-  await page.goto("/plan");
-  await button("Monitor journey").first().click();
-  await expect(page.getByText("Journey timeline")).toBeVisible();
   expect(errors).toEqual([]);
 });
 test("responsive screens and keyboard", async ({ page }) => {
   const failures: string[] = [];
   page.on("pageerror", (e) => failures.push(e.message));
-  await page.goto("/");
-  await page.getByRole("textbox", { name: "From" }).fill("NDLS");
-  await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "Start demo" }).click();
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Start judge demo" }).click();
+  await page.waitForURL("**/journeys");
+  await page.getByRole("link", { name: /New Delhi.*Lucknow/ }).click();
   await page.getByText("Journey timeline").waitFor();
   const monitor = new URL(page.url()).pathname;
   for (const width of [1440, 1920, 1024, 768, 390, 360]) {
@@ -52,8 +52,6 @@ test("responsive screens and keyboard", async ({ page }) => {
     ]) {
       await page.goto(path);
       await page.locator("h1").first().waitFor();
-      if (path === "/plan")
-        await page.getByText("Monitor journey").first().waitFor();
       await page.evaluate(() => document.fonts.ready);
       if (
         await page.evaluate(
@@ -160,7 +158,7 @@ test("lookup, animation states and overnight service", async ({ page }) => {
     await route.fulfill({ json });
   });
   const btn = (name: string) => page.getByRole("button", { name, exact: true });
-  await page.goto("/");
+  await page.goto("/train");
   await expect(page).toHaveTitle("Rail Relay · Railway connection protection");
   await expect(
     page.getByRole("link", { name: "Rail Relay", exact: true }),
@@ -235,7 +233,7 @@ test("station names require a verified search result", async ({ page }) => {
   await page.route("**/api/rail/between?*", (route) =>
     route.fulfill({ json: [] }),
   );
-  await page.goto("/");
+  await page.goto("/train");
   const from = page.getByRole("textbox", { name: "From", exact: true });
   await from.fill("surat");
   await expect(

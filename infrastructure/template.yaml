@@ -25,6 +25,7 @@ Globals:
       Variables:
         RAIL_RELAY_TABLE: !Ref State
         BUS: !Ref Bus
+        IRCTC_KEY_PARAMETER: /rail-relay/irctc-api-key
         RAIL_RELAY_DEMO: !Ref EnableDemo
 Resources:
   Web:
@@ -142,7 +143,7 @@ Resources:
         Variables:
           POOL: !Ref Pool
           CLIENT: !Ref Client
-          WEB_ORIGIN: !Sub 'https://main.${Web.DefaultDomain}'
+          WEB_ORIGIN: !Sub 'https://main.${Web.DefaultDomain},https://rail-relay.${Web.DefaultDomain}'
       Events:
         Proxy:
           Type: HttpApi
@@ -152,6 +153,9 @@ Resources:
             Method: ANY
       Policies:
         - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/rail-relay/irctc-api-key'
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem]
               Resource: !GetAtt State.Arn
@@ -202,6 +206,9 @@ Resources:
               Arn: !GetAtt Failures.Arn
       Policies:
         - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/rail-relay/irctc-api-key'
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:PutItem]
               Resource: !GetAtt State.Arn
